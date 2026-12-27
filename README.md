@@ -1,14 +1,14 @@
-<p align="center"><img src="docs/assets/logo.webp" alt="opencode-vibe-agent logo" width="160"></p>
+<p align="center"><img src="docs/assets/logo.webp" alt="opencode-r3dlex-mistral-acp logo" width="160"></p>
 
-# opencode-vibe-agent
+# opencode-r3dlex-mistral-acp
 
 Use your Mistral Vibe allowance in [OpenCode](https://github.com/anomalyco/opencode) V2.
 
 Mistral's Vibe plans, such as Pro, come with a separate allowance that only works through Vibe. This plugin runs Mistral's
 official `vibe-acp` on your machine and connects it to OpenCode over the Agent Client Protocol (ACP). To use the allowance,
-select a model from the **Vibe Agent** (`vibe-agent`) provider, as you would any other model.
+select a model from the **Mistral ACP** (`r3dlex-mistral-acp`) provider, as you would any other model.
 
-![An OpenCode session on a Vibe model calling OpenCode tools, loading a skill, and running three subagents](https://raw.githubusercontent.com/PVLPM/opencode-vibe-agent/main/docs/media/demo.gif)
+![An OpenCode session on a Vibe model calling OpenCode tools, loading a skill, and running three subagents](https://raw.githubusercontent.com/r3dlex/opencode-mistral-vibe-agent/main/docs/media/demo.gif)
 
 Vibe decides what to do next, and by default OpenCode's tools do the work. File edits, shell commands and subagents show up
 in OpenCode as usual and follow your OpenCode permission rules. You can [switch to Vibe's own tools](#tools-and-permissions)
@@ -35,17 +35,17 @@ instead.
 2. Add the plugin:
 
    ```sh
-   opencode plugin add opencode-vibe-agent
+   opencode plugin add opencode-r3dlex-mistral-acp
    ```
 
-   Or add it to `~/.config/opencode/opencode.json` yourself. Append a version, as in `opencode-vibe-agent@0.5.3`, to pin a
+   Or add it to `~/.config/opencode/opencode.json` yourself. Append a version, as in `opencode-r3dlex-mistral-acp@0.5.3`, to pin a
    release.
 
    ```json
-   { "plugins": ["opencode-vibe-agent"] }
+   { "plugins": ["opencode-r3dlex-mistral-acp"] }
    ```
 
-3. Restart OpenCode and pick a **Vibe Agent** model.
+3. Restart OpenCode and pick a **Mistral ACP** model.
 
 The first start takes a moment to discover your models. If you see `Model unavailable`, wait a few seconds and send the
 message again. If the only model listed is `vibe-not-installed` or `vibe-outdated`, send it any message and it replies with
@@ -57,13 +57,13 @@ Models and their reasoning levels come from your Vibe installation. Each level i
 the model menu, with `/variants` in the TUI, or after a `#`:
 
 ```sh
-opencode run --model 'vibe-agent/deepseek-v4-1-flash-1017#high' "summarise this repository"
+opencode run --model 'r3dlex-mistral-acp/deepseek-v4-1-flash-1017#high' "summarise this repository"
 ```
 
 ```json
 {
   "agents": {
-    "build": { "model": "vibe-agent/deepseek-v4-1-flash-1017#high" }
+    "build": { "model": "r3dlex-mistral-acp/deepseek-v4-1-flash-1017#high" }
   }
 }
 ```
@@ -71,7 +71,7 @@ opencode run --model 'vibe-agent/deepseek-v4-1-flash-1017#high' "summarise this 
 Use the ids and levels your own model menu shows; the ones here are examples. OpenCode ignores a variant on the top-level
 `model` setting, so put it on an agent.
 
-After Vibe gains a model, run `/vibe-refresh-models` to pick it up without restarting.
+After Vibe gains a model, run `/r3dlex-mistral-acp-refresh-models` to pick it up without restarting.
 
 ## Tools and permissions
 
@@ -87,7 +87,7 @@ After Vibe gains a model, run `/vibe-refresh-models` to pick it up without resta
 inside the project and shell commands on its own allowlist, and OpenCode never sees them. An agent with `edit` and `shell`
 denied is therefore not guaranteed to be read-only in that mode.
 
-To switch, create `vibe-agent.json` in `~/.config/opencode` (the same path under `%USERPROFILE%` on Windows) and restart:
+To switch, create `r3dlex-mistral-acp.json` in `~/.config/opencode` (the same path under `%USERPROFILE%` on Windows) and restart:
 
 ```json
 { "toolMode": "vibe" }
@@ -100,7 +100,7 @@ See [Tool modes](docs/USAGE.md#tool-modes) and [Permissions in vibe mode](docs/U
 Usage counts against your Vibe allowance. Past the allowance, the plugin follows your account's pay-as-you-go setting: if it
 is on, Mistral bills you for the extra usage; if it is off, Mistral refuses the request.
 
-To stop at the allowance even with pay-as-you-go on, set `"allowPayg": false` in `vibe-agent.json`. One turn per allowance
+To stop at the allowance even with pay-as-you-go on, set `"allowPayg": false` in `r3dlex-mistral-acp.json`. One turn per allowance
 period can still go over, because the plugin learns that the allowance is spent only after the turn that spends it.
 
 The plugin does not read or store your credential. It removes `MISTRAL_API_KEY` from Vibe's environment, and refuses to send

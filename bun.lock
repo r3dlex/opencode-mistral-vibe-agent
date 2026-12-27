@@ -16,6 +16,7 @@
         "@oxlint/plugins": "1.96.0",
         "@types/bun": "^1.4.5",
         "@types/node": "^24.12.2",
+        "archgate": "0.63.0",
         "jscpd": "5.4.3",
         "knip": "6.58.0",
         "oxlint": "1.96.0",
@@ -357,6 +358,8 @@
     "abbrev": ["abbrev@4.0.0", "", {}, "sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA=="],
 
     "agent-base": ["agent-base@7.1.4", "", {}, "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="],
+
+    "archgate": ["archgate@0.63.0", "", { "os": [ "linux", "win32", "darwin", ], "bin": { "archgate": "shims/npm/archgate.cjs" } }, "sha512-hJPNy+WGl3CElWZPASWaYZZIsVo7xvtdIlmh7SwaI7c5pW8KYjYnlOMH4GydnDux50yflwkwdG3pvKkBeDnzjQ=="],
 
     "aws4fetch": ["aws4fetch@1.0.20", "", {}, "sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g=="],
 
