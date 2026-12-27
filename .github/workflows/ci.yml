@@ -31,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           # Telling a docs-only change from a code change needs the base commit in the
           # clone. The repository is small, so every event clones the whole history
@@ -61,7 +61,7 @@ jobs:
 
       - name: Setup Bun
         if: steps.scope.outputs.docs_only != 'true'
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: ${{ env.BUN_VERSION }}
 
@@ -69,6 +69,12 @@ jobs:
         id: install
         if: steps.scope.outputs.docs_only != 'true'
         run: bun install --frozen-lockfile
+
+      - name: Check architecture decisions
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
+        run: bun run architecture:check
+        env:
+          ARCHGATE_TELEMETRY: "0"
 
       # The source checks do not depend on the platform, so they run once, on Ubuntu, before
       # typecheck and tests. Each runs after a successful install and even when an earlier one

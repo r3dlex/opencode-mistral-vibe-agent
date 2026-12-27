@@ -18,4 +18,4 @@ The first non-empty line of every Archgate ADR body is `Source: docs/adr/NNNN-sl
 
 ## Compliance and Enforcement
 
-Rule `source-link` reads each scoped ADR and reports a missing, malformed or dangling `Source:` line.
+Rule `source-link` reads each scoped ADR and reports a missing, malformed or dangling `Source:` line. Archgate discovers every rule module by path (`.archgate/adrs/*.rules.ts`) and loads its default `RuleSet` export.
