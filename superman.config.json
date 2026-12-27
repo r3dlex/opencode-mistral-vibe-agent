@@ -57,6 +57,7 @@
       "docs/adr/**",
       "docs/SEAMS.md",
       "schema/**",
+      "bun.lock",
       ".claude/settings.json",
       "superman.lock.json",
       "superman.*.json",
