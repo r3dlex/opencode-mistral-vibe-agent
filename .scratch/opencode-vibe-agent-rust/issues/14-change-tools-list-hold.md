@@ -1,0 +1,14 @@
+# tools-list-hold: Answer tools/list immediately from a precomputed per-session list instead of the 2 s hold.
+
+**Blocked by:** spec-flow approval
+
+**Status:** blocked
+
+**Kind:** behavior
+
+src/bridge.mjs holds `tools/list` for HOLD_MS = 2000 (line 85; held-list handling at lines 79-116, the expire timer armed at line 244) so a slow plugin list can still arrive; an expired hold answers with a JSON-RPC error naming the wait, never an empty list (ARCH §4.6, line 840). Answering immediately from a precomputed per-session list instead of the hold may change the load-bearing timing contract recorded in ARCH §4.6 (the list is fixed when the Vibe session opens, because Vibe never re-lists). It needs exact-head review through the spec flow before any implementation (docs/SEAMS.md freeze rules; research/perf-bottleneck-survey.md, candidate #2).
+
+## Acceptance criteria
+
+- [ ] Blocked until the spec flow approves the contract change; no implementation under the active migration freeze.
+- [ ] If approved: red/green evidence at the existing bridge seams (test/bridge-node.test.ts, test/host-tools.test.ts, test/idle.test.ts) and exact-head review before merge.

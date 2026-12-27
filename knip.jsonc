@@ -18,6 +18,7 @@
     // `bunfig.toml` preloads `temp-root.ts` and `harness-net.ts`; `temp-root.ts` spawns its
     // janitor by path, which knip cannot follow.
     "test/lib/temp-root-janitor.ts",
+    ".archgate/adrs/*.rules.ts",
     // Release scripts are named by package.json scripts; the acceptance rigs are invoked by
     // hand and by each other, and run only against a live OpenCode and Vibe.
     "scripts/*.mjs",

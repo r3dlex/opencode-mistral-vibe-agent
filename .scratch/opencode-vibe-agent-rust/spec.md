@@ -1,0 +1,181 @@
+# spec/opencode-vibe-agent-rust: Mistral ACP identity, diagnostic fixes and Rust core
+
+## Status
+
+Proposed. Work is local on spec/opencode-vibe-agent-rust. No commit, push, PR, publish or merge has been made. Upstream installation/source observation and the corrected isolated dual-plugin activation are complete; the primary run passed all 14 checks, with real sign-in/allowance and several wire/registration surfaces still untested live. The final identity is package/plugin opencode-r3dlex-mistral-acp, provider r3dlex-mistral-acp and display name Mistral ACP. Migration freeze is ACTIVE under docs/adr/0005-migration-freeze.md: identity, documentation, security fixes and contract-preserving tests may proceed, but Rust implementation movement may not. The eventual target is a thin OpenCode host shim plus a Rust core, not a pure-Rust package that OpenCode cannot load.
+
+## Refined implementation prompt
+
+Preserve the existing OpenCode V2 plugin feature set while making this installation visibly and technically distinct from the upstream Vibe Agent plugin. Observe the upstream plugin's registration and behavior first. Register this provider as Mistral ACP with the final org-qualified identities in docs/SEAMS.md, while leaving the upstream Vibe Agent provider usable in the same OpenCode configuration.
+
+Freeze the public contracts before moving implementation behind them: OpenCode exports and hooks, LanguageModelV3 streaming, ACP NDJSON, the stdio MCP bridge, the plugin-to-bridge pipe protocol, settings, storage rows, notices, containment and release artifacts. Only after André explicitly lifts the freeze, move deterministic logic, ACP/session handling, process containment and bridge transports into Rust behind those seams. Keep only the host-evaluated TypeScript/JavaScript facade where OpenCode requires it.
+
+Diagnose and fix parallel-session and authentication failures with red tests first. Distinguish an expired or temporarily unavailable OIDC identity from a signed-out credential; never advise vibe --setup for an unrelated error. Prevent duplicate prompt/tool execution across OpenCode processes, stale marker overwrites, shared model-config lost updates, tool-list timeouts that silently remove tools, and misleading recovery from stderr text. Use per-session ownership, atomic storage transitions, narrowly scoped interprocess locks and explicit retry/refresh state rather than blind shared-state writes.
+
+Use redacted logs from both Macs where accessible. Record inspected evidence separately from inference and inaccessible sources. Do not read or print credentials, tokens, keychain contents or session message bodies. Use subagents for independent read-only audits, straightforward implementation slices and periodic Matt Pocock retros captured in the r3dlex/rea-crabify translation front's retro file. Lessons from each rea-crabify slice then feed improvements to the crabify front. Practice TDD at the public seams, run the existing and new concurrency tests, and report any verification that could not run. Scope is this Vibe agent Rustification only: do not implement Open Work or modify other AGI agent projects. Do not push, tag, publish or merge without separate authorization and exact-head review.
+
+## Translation front and retro contract
+
+- `r3dlex/rea-crabify` is the translation-process front for this migration. The existing checkout is `/Volumes/MacExt/relocated/andresilvaburgstahler/Ws/Personal/AiTool/rea-crabify` (already linked from `ai-tool-workspace`); do not create a duplicate. Its crate and binary are `crabify`, with `rea` as the required evidence engine. Ticket 19 owns the TypeScript/JavaScript behavioural-capture faithful stage and is blocked by tickets 05, 06 and 10. A spec-branch proposal now extends that ticket to MJS, `bun test`, a Bun differential oracle and Rust-generated non-Rust fixtures; strict Archgate passes 14/14, but the proposal is unmerged and the ticket remains blocked. Full Windows/`bun:ffi` parity is required. The local spec-only proposal now has proposed ADR 0018 and source-linked CRB-013, hosted `windows-2025` legs in CI and Superman, a Superman `gates (windows-x64)` required check, and fixtures proving the old direct-only rule missed a self-hosted Windows matrix while CRB-013 catches it. Actionlint passes all three workflows and strict Archgate passes 17/17. The proposal remains unapproved and runtime Job Object/network-isolation implementation is still unauthorized. No pilot implementation may start while ticket 19 is blocked, the Windows proposal is unapproved or this migration freeze is active. Agents working there follow that repository's Superman workflow.
+- After each completed vertical slice, and whenever a session is harder than it should be, a subagent reviews the session evidence and appends candidate improvements to the translation front's tracked `retros.md`. Accepted lessons then feed the `crabify` front through its ticket/spec flow. The first crabify security slice extended CRB-008 to every pull-request workflow: a hostile fixture was red against the old rule, the real scan then failed with three Superman workflow violations, and the guarded hosted-fallback fix passed actionlint and all 11 strict Archgate checks. Its tracked `retros.md` now records seven severity-ordered, evidence-linked environment proposals, all pending André; the retro implemented none of them.
+- The retro file is a disclosed local adaptation of Matt Pocock's `/retro`, not an official Pocock file format or a general narrative lessons log. Candidates improve the agent environment, are ordered by severity, use the seven Pocock categories (navigation, automated checks, coding standards, global AGENTS.md, tool economy, no-ops and information access), and link to a specific session moment. A human accepts each candidate before any change is made.
+- Primary-source research and attribution constraints are recorded in `.scratch/opencode-vibe-agent-rust/research/matt-pocock-retro.md`. Copying substantial Pocock text requires the MIT copyright and permission notices.
+
+- Crabify agent workflow now has root `WORKFLOW.md` and `GLOSSARY.md`, repo-local `core.hooksPath=.superman/hooks`, current spec status/Q2/Q9 and consistent rea/tool exit-code guidance. Thirty-two tracked Deno fixtures run in both Superman jobs after pinned Deno 2.9.9 and pinned Superman-source provisioning into ignored `.superman-src/` with scoped `api.github.com` access; red/green evidence is persisted in `docs/research/`, CRB-008/CRB-013 cover direct, mapping-form, flow-form and matrix runner selection while ignoring non-runner prose and recording remaining YAML-parser limits, and development-only governance assets are distinguished from shipped Rust code without changing CRB-001. Actionlint passes all three workflows, strict Archgate passes 17/17, cargo fmt/clippy/test/deny pass and `git diff --check` is clean. The André/`br4vesirrobin` mapping is recorded from Superman ADR 0015 line 24; `superman doctor` still exits 2 for separate human/provisioning items, and no identity, credential or remote was changed. No hosted workflow run is claimed.
+- Final-identity documentation is updated in USAGE, TROUBLESHOOTING, DEVELOPMENT, `bunfig.toml` and the active CHANGELOG entry. `docs/SEAMS.md` now records the Vibe-runtime cost footer, Vibe-owned `VIBE_AGENT_DEBUG`, plugin-originated frozen `VIBE_AGENT_BRIDGE_TOKEN` and generic `vibe` permission action. ARCHITECTURE.md and CONFIGURATION.md are being finalized by the identity-docs worker without disturbing ticket 02.
+
+## Verified current state
+
+- Before the rename, the package was opencode-vibe-agent 0.5.3. OpenCode loads src/plugin.ts, src/tui.ts and src/gui-experimental directly as TypeScript/JavaScript; package.json and scripts/verify-release-version.mjs enforce that loading contract.
+- Before the rename, src/config.ts:20-25 declared plugin id opencode-vibe-agent, provider id vibe-agent, provider name Vibe Agent and package name opencode-vibe-agent. test/config.test.ts:59-64 locked the old provider id.
+- The implementation has approximately 19k lines of src and 30k lines of tests/tools. The largest state machine is src/acp/sessions.ts; the ACP and bridge protocols are already process/wire boundaries suitable for a Rust core.
+- Baseline after bun install --frozen-lockfile: typecheck passed; the full suite ran 1204 tests with 1176 pass, 27 skip and one failure in test/bridge-sweep.test.ts. The failure reproduced alone in 478 ms.
+- The bridge-sweep failure was a fixture bug, not a production sweep defect. With the test preload, tmpdir() was 69 bytes and bridgeEndpoint() selected the documented /tmp fallback, while the fixture created the stale socket in the original temp root. The fixture now computes the actual bind root and uses unique names; the focused file passes 4/4.
+- Local auth slice: the classifier now matches only explicit missing-key/sign-in failures and precise invalid/rejected credential wording. Five focused tests pass; replaying the old regex produced the expected two failures, and restoring the fix produced five passes.
+- Local recovery slice: turnStillRunning now uses the raw RPC message and an exact full-message match. The new stderr regression failed before the fix and passes after it; six existing stale-turn/teardown/steer tests also pass.
+- Identity verification: the rename worker completed the full suite with 1194 pass, 27 skip and 0 fail across 1221 tests in 48 files; typecheck, lint, release-version verification and all 5 strict Archgate checks also passed. Parent cleanup then replaced the one new auth-test clone with a table-driven case (5/5 focused tests pass), made `bun run dup` pass without a baseline exception, and declared Archgate rule modules as knip entries so `bun run knip` passes. The complete `bun run check` then passed: lint, dup, knip, typecheck and the full 1194-pass/27-skip/0-fail suite.
+- Ticket 02 is implemented with ADR 0006 and ARC-003: ten FILE_ONLY keys, empty `OPENCODE_CONFIG_DIR` treated as unset, and TUI runtime probing through resolved settings. Red evidence was 17 focused failures plus one activation failure and six ARC-003 violations; the worker then reported 406 focused passes, and the parent independently verified 110 focused tests, clean typecheck and 6/6 strict Archgate checks. Acceptance-rig settings migration and functional identity alignment are statically verified: test/acceptance-rig-identity.test.ts went from 1 pass/2 fail to 3 pass/0 fail and the parent independently reproduced 3/3, with clean node --check and diff checks. The Windows leg and live rigs remain unverified; the current full macOS gate is recorded below.
+
+- Current integrated verification after tickets 03/04/05/08 and the acceptance-rig identity follow-up: bun run check passes lint, dup, knip, typecheck and the full suite at 1241 pass, 28 skip, 0 fail across 1269 tests in 50 files; strict Archgate passes 7/7 and duplication passes at 42 clones without a baseline change. Ticket 04 re-reads identity/account before every prompt. Ticket 05 adds held-session refusal, fail-closed marker reads, explicit slow-tool-list errors, a fork-notice guard and a genuine two-process exactly-once test; it remains blocked by conditional-write/discovery freeze boundaries. Two elicitation timeouts were traced to test setup missing activation's bridge-ready precondition and fixed without production timing changes. Windows legs and live acceptance rigs remain unrun. The corrected isolated dual-plugin observation passed all 14 checks; real sign-in/allowance and several registration/wire surfaces remain untested live.
+
+## Diagnostic findings to slice into tickets
+
+### Authentication and recovery
+
+- Original src/acp/client.ts:783-791 classified any failed ACP method whose sanitized text matched missing api key, not signed in, unauthorized or credential as AuthError with setup advice. The local slice narrows that classification; account-check freshness and explicit refresh ownership remain open.
+- src/acp/sessions.ts:5103-5134 caches the account/model check, and sessions.ts:5184-5195 swallows a later account-read failure. Expiry during a turn can therefore leave stale checked state.
+- Original src/acp/sessions.ts:7314-7317 decided turnStillRunning from error.message after src/acp/client.ts:789-791 appended child stderr. The local slice removes that resend/marker take-back path; cross-process marker ownership remains open.
+- Redacted local logs show IdentityGatewayUnavailable/ConnectTimeout followed 24 ms later by the plugin's no-identity refusal. They do not directly prove OIDC lock contention or token expiry. Separate 503s are upstream connectivity failures. The other Mac had no mounted share; an SSH alias exists but was not contacted.
+
+### Parallel sessions and shared state
+
+- Plugin storage writes are blind sets (src/acp/sessions.ts:3492-3499). Two OpenCode processes can restore and overwrite the same session marker; a held session can be retired and seeded while another process has a live turn (sessions.ts:3913-3946), risking duplicate user messages and tools.
+- Model discovery changes the shared Vibe config to inspect levels and restores a stale captured value blindly (src/catalog.ts:237-290; src/acp/client.ts:560-586). Concurrent discovery or a user's newer choice can be overwritten.
+- src/bridge.mjs:77-97 answers tools/list empty after a 2 s hold; Vibe does not re-list, so a slow plugin can leave a session tool-less.
+- src/log.ts rotates one shared file without interprocess locking; this is a diagnostics risk, not evidence of auth failure.
+- Fork notice waiting and NDJSON parse/buffer handling have additional availability risks recorded in the audit; they need independent red tests before changes.
+
+## 2026-12-27 — Auto-compaction threshold race: root cause, applied fix and the 09-17 ticket wave
+
+Records from research/auto-compaction-threshold-race.md and research/perf-bottleneck-survey.md; tickets 09-17 under .scratch/opencode-vibe-agent-rust/issues/ slice them. No source code changed; the config change below was applied to the operator's own ~/.vibe/config.toml with a backup.
+
+- (a) Root cause: two racing compaction systems. Vibe's runtime compacts on the catalogue `parameters.auto_compact_threshold` (400,000 for every 1M-window model), while OpenCode V2 compacts when its estimate reaches the ceiling window - buffer; the operator's global config sets top-level `compaction.buffer: "50%"` on the published 1,048,576 window, so the ceiling is ~524,288. Vibe wins by ~124k tokens, and its internal compaction is invisible to OpenCode's history (ARCH §3.3: the `tool_call`/`tool_call_update` pair is treated as bookkeeping), so measured occupancy drops and OpenCode's `due()` never fires. The symptom is model-dependent: mistral-medium-latest (262,144 window, catalogue threshold null) derives 202,144 in Vibe while OpenCode's ceiling is 131,072, so OpenCode fires first.
+- (b) Applied fix: field-only `[models.<id>]` tables in ~/.vibe/config.toml set `auto_compact_threshold = 700000` for the six 1M-window catalogue models (mistral-large-4-0, mistral-5-0-flash, mistral-5-0-nano, zai-glm-5-3, zai-glm-5-3-flash, deepseek-v4-1-flash-1017); mistral-medium-latest is unchanged. Backed up as config.toml.bak-20261227-compaction-threshold (rollback: `cp ~/.vibe/config.toml.bak-20261227-compaction-threshold ~/.vibe/config.toml`). Validated with Vibe's own functions: TOML parse, `normalize_model_configs` map form, `ModelConfig.model_validate` on the simulated catalogue deep-merge (all six models keep their catalogue fields and take 700000), and `threshold_bounds`/`check_threshold` (700000 within 50,000..1,024,576). The full async orchestrator load was not exercised; the field-only write pattern is the documented supported form.
+- (c) Acceptance rig: tools/acceptance/canned-live.mjs rerun green after the eventual-delivery assertion fix and the `makeRemovable` cleanup fix — cancel, two and two-mid-turn all pass with a clean exit.
+- (d) Performance survey: ranked candidates in research/perf-bottleneck-survey.md. Freeze-safe internal optimizations are #1 async log flush (src/log.ts:250), #3 in-process discovery memo (src/catalog.ts, src/plugin.ts), #6 seed render memo (src/model/prompt.ts:397) and #7 bridge write coalescing (src/acp/bridge.ts:385-404); #2 immediate tools/list from a precomputed list is contract-bound (ARCH §4.6) and stays behind the spec flow. Contract-bound items not to change under the freeze: bridge respawn and nonce per open, per-model setConfigOption during discovery, session/load replay, idle retirement timing, inflight-marker write timing.
+- (e) Wave plan: wave 0 documentation (ticket 09); wave 1 contract-preserving performance fixes (tickets 10-13); wave 2 contract changes blocked by the freeze (tickets 14-17) until André lifts the freeze through the spec flow (docs/SEAMS.md exit criteria).
+- (f) superman doctor: three blocking failures — the origin must be HTTPS without embedded credentials, the app installation covers r3dlex/superman beyond identity.agent.app.repos, and .superman/ci/tool-assets.json is missing. Reported per WORKFLOW.md; commits and merges are blocked until resolved, and merges are performed by the approver via `superman merge-ready`.
+
+## Upstream observation and identity decision
+
+- The active OpenCode configuration includes the upstream opencode-vibe-agent package. Its installed source and public source agree on plugin ID opencode-vibe-agent, provider ID vibe-agent, display name Vibe Agent and model namespace vibe-agent/<model>[#variant]. The fork was identifier-identical before this rename.
+- OpenCode source review found duplicate plugin IDs rejected during activation and provider registration implemented as a map write, so equal provider IDs can silently replace one another. The corrected isolated run subsequently confirmed simultaneous activation and distinct qualified model IDs in one process; load-order and hook-order details remain unverified.
+- ADR 0003 and ARC-001 therefore require distinct plugin/package/provider identities and separate plugin-owned mutable namespaces. Vibe-owned protocol variables and historical records stay unchanged.
+
+## Zero-trust enforcement evidence
+
+- The first Archgate run failed on a dangling GEN-001 source and direct CI runners conflicting with GEN-002. docs/adr/0001-record-decisions.md now exists. The generated Superman workflow is preserved as superman.yml.draft because its inherited self-hosted profile does not match this package's hosted Ubuntu/Windows and Bun requirements; GEN-002 was not weakened.
+- Current CI calls bun run architecture:check on Ubuntu, and Lefthook runs the staged architecture check alongside Superman. AGENTS.md requires agents to read scoped ADRs and supply red/green fixtures for new trust seams.
+- ARC-001 and test/architecture-rules.test.ts enforce the final org-qualified identity and mutable-namespace separation, including rejection of unqualified mistral-acp identities. The expanded fixtures pass 6/6 and the real post-rename strict architecture scan passes 5/5. The real scan rejected the old tree with 20 violations.
+- Archgate's rule security scanner rejected an initial Reflect global in the rule draft. The rule now uses only RuleContext data access and ordinary language narrowing; the scanner and fixtures pass.
+- The Archgate npm shim verifies a downloaded release archive against its companion checksum. Independent native-binary provenance and the missing Superman tool-assets record remain open supply-chain work, not claimed zero-trust proof.
+- ARC-002 initially reported 13 CI violations. Upstream refs resolved on 2026-12-27 supplied checkout v6 d23441a48e516b6c34aea4fa41551a30e30af803, setup-bun v2 0c5077e51419868618aeaa5fe8019c62421857d6, upload-artifact v7 cf430e030ddbb5b0abf93d22962f4752f3646cd9, download-artifact v8 9000827ccba6bdab643e8b6fd33ac0654aef8333 and setup-node v6 249970729cb0ef3589644e2896645e5dc5ba9c38. Those pins and npm 11.15.0 are applied; the strict architecture rerun now passes, including ARC-002.
+
+## Zero-trust review findings
+
+The independent review treated the host, other plugins, vibe-acp, ACP/MCP peers, local pipe clients, storage, settings/env, CI and workspace instructions as hostile. Findings are sliced under .scratch/opencode-vibe-agent-rust/issues/ and remain blocked behind this spec.
+
+| Severity | Finding | Durable enforcement |
+| --- | --- | --- |
+| High | Project-reachable options can select binary/args/bridgeBinary and weaken tool posture; empty OPENCODE_CONFIG_DIR can make cwd settings authoritative (F1/F5). | Ticket 02: settings/activation red tests plus an Archgate file-only rule. |
+| High | Plugin/provider/storage/global identities collide with upstream (F2). | Ticket 01: ARC-001 plus corrected isolated observation (14/14 checks); RPC/global/header/command/skill-registration surfaces remain static-only, so the ticket stays blocked. |
+| Medium | Env-carried bearer token lacks kernel peer identity; short socket path uses shared temp; second hello can rebind a transport (F3/F4). | Ticket 03 now enforces a private 0700 endpoint directory, 0600 socket mode and 1 MiB NDJSON bounds under ARC-004; the focused bridge suites pass 155 with 1 documented skip. Same-UID stolen-token impersonation remains an explicit residual, so the ticket stays blocked. |
+| Medium | Empty config override, child-text auth classification and workspace-trust override can mislead users or model behavior (F5/F6/F7). | Tickets 02/04/08: structured errors and explicit trust-matrix tests. |
+| Medium | CI referenced a not-yet-defined architecture script and GEN-002 was vacuous while Superman was draft (F8). | Ticket 06: workflow/script meta-rule and active Archgate CI step. |
+| Low/Medium | Mutable action tags, floating npm@11, unbounded NDJSON buffers and off-shape secret redaction gaps (F9/F10/F11). | Tickets 03/06/08: exact pins, buffer bounds and golden redaction cases. |
+| Design | The Rust sidecar adds a new local and binary-resolution trust seam (F14). | Ticket 07: authenticated private transport, canonical resolution, artifact digests and golden seams before movement. |
+
+Positive evidence: Windows containment refuses spawn on failure, credential/billing checks fail closed, permission relay uses allow_once, disconnected bridge calls refuse, MISTRAL_API_KEY is scrubbed from the final env, and unknown-outcome retries refuse. These controls must be preserved, not rewritten as assumptions.
+
+Scope limits: sessions.ts and plugin.ts were reviewed in targeted regions, not every line; prompt/convert modules, acceptance-rig live behavior and harness internals need separate review. Ticket 08 has now located and pinned the URL-elicitation refusal at the real ACP handler seam: URL mode is declined on the wire and no form is created. Short opaque tokens without a secret-naming word remain a documented redaction limitation.
+
+## Target architecture and phases
+
+1. Identity and observation: record upstream plugin/provider/model namespace behavior; add a failing public registration test for Mistral ACP coexistence; change only the identity surface proven necessary.
+2. Diagnostic bugfixes: one vertical slice each for auth classification, stderr-based recovery, atomic cross-process session ownership, discovery config restoration and bridge tool-list readiness.
+3. Freeze seams: golden tests for ACP, both bridge protocols, settings, storage rows, stream conversion, notices, containment and package contents.
+4. Rust pure core: redaction, prompt/limits, usage/cost and conversion logic behind the existing JS-facing facade.
+5. Rust ACP/session sidecar: own vibe-acp and session state over NDJSON; replay the fake-agent and multi-process tests against it.
+6. Rust containment and native bridge: preserve Windows Job Object and POSIX process-group behavior and both wire protocols.
+7. Release and gates: deliberately version the host shim, native binary resolution, package allowlist, CI and Superman gates. Update ARCHITECTURE.md by appending sections; do not renumber existing sections.
+
+## Acceptance criteria
+
+- [ ] Upstream observation is recorded with commands/evidence and distinguishes fact from inference.
+- [ ] Mistral ACP (opencode-r3dlex-mistral-acp / r3dlex-mistral-acp) and upstream Vibe Agent register simultaneously with distinct provider/model identities; existing upstream behavior is unchanged.
+- [ ] Every preserved feature has a passing contract test at its public seam before its implementation moves.
+- [ ] Expired/unavailable identity never produces the signed-out/setup recommendation; transient refresh has one explicit owner and retry path.
+- [ ] Two OpenCode processes cannot overwrite each other's live marker or seed a held active session; concurrent tests prove refusal or exactly-once delivery.
+- [ ] Discovery cannot restore over a newer user model choice; a slow tool list fails explicitly rather than silently running tool-less.
+- [ ] Rust core tests and the existing host compatibility suite pass on macOS and Windows CI; no credential or message content enters logs/storage. This criterion is evaluated only after the ACTIVE freeze is explicitly lifted; until then no Rust implementation movement is authorized.
+- [ ] Both Macs' evidence is reviewed if access is available; otherwise the exact inaccessible source and needed human act are recorded.
+- [ ] superman doctor and the required gates pass, or every remaining provisioning blocker is listed as human-only with its receipt/output.
+
+## Human-only or external blockers
+
+- The other Mac's logs require direct access or an explicitly authorized read-only SSH collection; no connection has been attempted.
+- superman doctor currently reports ARCHGATE_TELEMETRY unset, the human approver logged into gh, SSH origin, SUPERMAN_APP_KEY_PATH unset, npm-shim Archgate and missing .superman/ci/tool-assets.json. No credential, login, remote or pin has been changed to bypass these.
+- A literal all-Rust OpenCode plugin is incompatible with the current host loading contract. Changing that contract requires an upstream OpenCode capability, not a local rewrite alone.
+
+## 2026-12-27 — Wave 1 outcome and the merge path
+
+Wave 0 (ticket 09): landed — docs/ARCHITECTURE.md §6 now names the top-level
+compaction.buffer key path and the auto_compact_threshold race (§3.3, §3.7).
+
+Wave 1 (tickets 10-13), each attempted red-first at the named existing seam:
+
+- 10 async log flush: RESOLVED. LogFile gains an opt-in buffered flush; the
+  server activation in src/plugin.ts opts in and the default stays sync so
+  same-tick readers keep their contract. Red evidence: the burst regression
+  test failed at ~2065 ms against a 400 ms bound before the fix, green after.
+  Full gate on the resulting tree: 1245 pass / 28 skip / 0 fail across 1273
+  tests in 50 files; archgate strict 7/7.
+- 11 seed-render memo: BLOCKED. Content-hash keying breaks the exactly-one-read
+  laziness contract pinned by test/prompt.test.ts:223; object-identity keying
+  cannot hit across requests (fresh prompt objects per request); the key pass
+  costs at least the render pass. Decision options recorded in the ticket.
+- 12 discovery memo: BLOCKED. The CATALOG_TTL_MS gate sits only on the
+  activation path; every memo placement conflicts with a pinned test
+  (test/catalog.test.ts:255-272) or the documented four-trigger refresh
+  contract (docs/ARCHITECTURE.md:514-526).
+- 13 bridge write coalescing: BLOCKED. The premise is false at the named
+  location (Sessions builds a fresh tool array per hello); the only correct
+  realization changes wire bytes across reopen flows and destroy-adjacent
+  write timing; the demanded red/green is unobservable at the named seams
+  without mocking, which WORKFLOW.md forbids.
+
+Pattern: three of the four freeze-safe survey candidates were contract-bound;
+only the log flush was truly internal. The remaining perf work needs spec-flow
+decisions, not implementation.
+
+Environment: mistral-vibe upgraded 3.2.8 to 3.2.9 on 2026-12-27 (Homebrew). The
+compaction fix lives in the operator's ~/.vibe/config.toml and is unaffected,
+but the threshold-derivation validation ran against 3.2.8 package internals and
+should be re-checked against 3.2.9.
+
+Merge path: origin switched to HTTPS (authorized). Lefthook is not installed
+as git hooks, so the hook commands (bun run architecture:check --staged and
+superman gate pre-commit) are run manually before every commit.
+superman gate pre-commit passes with .superman/comment-baselines.json staged
+(G13 reads the baseline from the git index). Remaining superman doctor
+failures, reported per WORKFLOW.md: the repo-local credential helper uses an
+inline GH_CONFIG_DIR form outside the allowed regex; the app installation
+covers 12 repos while identity.agent.app.repos declares 1, so superman
+next/claim/pr open refuse until config and installation agree (decision
+pending with the operator); .superman/ci/tool-assets.json is missing
+(CI/nightly gates only). Canonical patterns verified against the sibling
+superman repo (same app id 5526100): commits are authored as
+r3dlex-superman-bot[bot], .scratch and .superman runtime files are tracked,
+wiki/ and .superman/vault/ are local-only. Per docs/agents/review-identity.md
+the agent app authors commits, pushes and opens PRs; the human approver
+reviews the exact head and merges with the command from superman merge-ready.
