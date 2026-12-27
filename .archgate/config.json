@@ -1,0 +1,5 @@
+{
+  "domains": { "general": "GEN", "architecture": "ARC" },
+  "baseBranch": "origin/main",
+  "strict": true
+}
