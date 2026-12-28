@@ -221,6 +221,10 @@
         },
         "json": {
           "kind": "builtin"
+        },
+        "rust": {
+          "status": "n/a",
+          "reason": "no external Rust comment source with a canary exists yet; rust/** sources carry no prose comments under the AGENTS.md Superman rule (grep-verified at exact-head review); an external source is a follow-up spec decision recorded in .scratch/opencode-vibe-agent-rust/spec.md"
         }
       }
     }
