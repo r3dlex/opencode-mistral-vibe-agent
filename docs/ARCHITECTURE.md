@@ -849,8 +849,10 @@ The mode belongs to the child, because its environment is fixed at spawn. The sp
   list that is still absent after the hold (2 s) is answered with a JSON-RPC error naming the wait, never an empty
   list: Vibe never re-lists, so an empty answer would cost the session its tools with no visible failure. A computed
   empty list is an explicit answer; a missing list is never converted into one. The same error answers a list still
-  held when the plugin connection closes. A `tools/call` that arrives while no list has arrived is refused as an
-  `isError` result, because the session advertised nothing.
+  held when the plugin connection closes. A `tools/call` that arrives while no list has arrived is forwarded to
+  the plugin when the pipe is connected; the plugin independently checks its `advertised()` list and refuses names
+  outside it, while an advertised name with a live turn is parked. The `isError` refusal applies to list failure,
+  an unadvertised name, or a disconnected pipe.
 - A crashed host leaves its unix endpoint behind. Each activation removes those older than 30 minutes that belong to
   this user and answer no connection, up to 200.
 
