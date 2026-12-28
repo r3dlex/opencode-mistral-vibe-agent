@@ -222,3 +222,15 @@ Post-merge vehicle review caught an intake error in ticket 21's initial slicing:
 PR #11 merged ticket 21 as e86624f27a47830c98b24153e22329d0ca1b219f after green hosted CI and clean focused Standards/Spec exact-head reviews. Ticket 21 is reconciled to resolved on that verified merge and its recorded gate evidence; the claim was released only after verification.
 
 Ticket 09's documentation implementation then exposed a pre-existing metadata blocker: its ticket declared Kind: chore, while G8 accepts only behavior, refactor, or knowledge, so pre-commit refused the otherwise documentation-only tree. WORKFLOW.md's Chore flow and the gate's ticket schema have drifted; that drift is flagged here rather than bypassed. Ticket 09 is corrected to Kind: refactor through this spec flow because its remaining work is a prose-only cross-reference with no behavior assertion. No acceptance criterion, Status, gate, or protected-path rule is changed by the metadata correction.
+
+## 2026-12-28 — ticket 16 blocked on the compaction-buffer seam question
+
+Ticket 16 (issues/16-change-threshold-race-notice.md) is blocked: its §3.11 notice needs OpenCode's
+configured `compaction.buffer` at a server-side seam, and no existing frozen contract exposes it.
+The decision, evidence, options and recommendation are recorded in
+questions/01-compaction-buffer-seam.md (Status ready-for-agent, Answer unresolved), and the ticket's
+Blocked by now selects this spec branch, spec/opencode-vibe-agent-rust--compaction-buffer-seam. The
+helper and tests staged in the separate pr16 worktree are faithful but unwired (zero runtime
+callers) and are preserved as a 284-line patch outside this branch; no unwired helper lands on this
+spec branch, and runtime wiring waits for the question's Answer. No gate, protected-path rule,
+source, test or design document is changed by this amendment.
