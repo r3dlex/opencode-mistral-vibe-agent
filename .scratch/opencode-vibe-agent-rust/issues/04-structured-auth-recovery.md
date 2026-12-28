@@ -1,8 +1,8 @@
 # structured-auth-recovery: Classify authentication and stale-turn recovery from structured evidence rather than child-controlled text.
 
-**Blocked by:** none
+**Blocked by:** spec/opencode-vibe-agent-rust--auth-resend
 
-**Status:** ready-for-agent
+**Status:** blocked
 
 **Kind:** behavior
 
@@ -10,8 +10,9 @@ The narrowed classifier in the current branch is retained. Structured error code
 
 ## Acceptance criteria
 
-- [ ] Expired, unavailable, missing-key, unrelated-credential and stderr-quotation tests pass, including account refresh during a live turn.
-- [ ] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
+- [ ] Expired, unavailable, missing-key, unrelated-credential and stderr-quotation tests pass, including account refresh during a live turn. Fresh identity/account, attestation, and allowance checks run immediately before every client.prompt — initial, every stale-turn resend attempt, compact, and mirror — per the normative contract in spec.md (active-turn credential transition contract), including its compact-specific gate inputs. Any shared earlier reading requires an explicit gate-frequency contract decision.
+- [ ] Evidence names the public seam and all-call-site audit, with red/green results for the per-call-site refusal semantics, the complete pre-dispatch rollback, and the fail-closed storage exceptions exactly as specified in spec.md (active-turn credential transition contract), including initial-only seed-flag/NOTICE preservation, explicit pre-dispatch cleanup, compact abort during the gate and between gate and send without a pre-dispatch cancel, post-read option-switch refusal, pending-mirror retry with unchanged lineage and supersession after lineage advance, plus per-attempt refusal vs final exhaustion, unknown-outcome marker retention, and the next prompt re-running the identity/account gate. No gate is skipped or suppressed.
+- [ ] The documentation-carrying ticket PR synchronizes docs/ARCHITECTURE.md §§3.2, 3.3, 3.4, and 5 with the compact-specific gate inputs, pre-dispatch abort semantics, independent pending-mirror intent and lineage reconciliation, and per-call-site refusal semantics while preserving the §3.1 rollback contract, and its evidence cross-links the exact spec and ticket head SHAs. G8 keeps spec and ticket prose in the spec-flow vehicle.
 
 ## Evidence
 
@@ -64,3 +65,7 @@ Broader sweep (allowance, client-error, cancel, compaction, connection-closed) �
 
 - The runtime provides no structured auth error code; classification depends on the message text the runtime chooses to send. A runtime that rewords its auth errors without matching the narrowed classifier would not be recognised.
 - Pre-existing lint warnings on the new `isAuthError` (`no-unknown-parameters`) match the existing `rawFailureMessage` pattern; lint exits 0.
+
+### Contract expansion (2026-12-28)
+
+The acceptance contract now covers every client.prompt path and the complete refused-dispatch rollback; the normative language lives in spec.md's active-turn credential transition contract, which this ticket cites instead of duplicating. This ticket remains blocked by spec/opencode-vibe-agent-rust--auth-resend until that spec lands. The documentation-carrying ticket PR then owns the ARCHITECTURE §§3.2, 3.3, 3.4, and 5 synchronization together with its src/test changes while preserving the §3.1 rollback contract, and G8 keeps spec and ticket prose in this spec vehicle and both evidence records cross-link exact-head SHAs. The existing candidate is uncommitted and is not merge evidence; its initial/mirror gate-sharing interpretation does not satisfy the normative contract. These boxes remain unchecked until a compliant implementation and evidence land through those vehicles.
