@@ -6,7 +6,7 @@
 
 **Kind:** behavior
 
-The operator reports the OpenCode agent integration constantly failing, crashing or just stopping in the host-tools part of the integration. This ticket turns the witnessed crash modes into deterministic stress tests at the existing seams, so the current TypeScript integration — and later the Rust port — can be judged against golden evidence. Tests at existing seams are allowed under the migration freeze (docs/adr/0005-migration-freeze.md).
+The operator reports the OpenCode agent integration constantly failing, crashing or just stopping in the host-tools part of the integration. This ticket turns the witnessed crash modes into deterministic stress tests at the existing seams, so the current TypeScript integration — and later the Rust port — can be judged against golden evidence. Tests at existing seams were allowed under the former migration freeze and remain permitted under docs/adr/0009-migration-freeze-lift.md with red/green evidence and exact-head review.
 
 ## Observed crash modes (evidence, 2026-12-27 session)
 

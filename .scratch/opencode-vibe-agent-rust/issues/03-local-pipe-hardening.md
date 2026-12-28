@@ -55,7 +55,7 @@ F3, F4 and F10 have protocol reproductions. The design adds private endpoint pla
 
 - Why-ADR: `docs/adr/0007-local-pipe-hardening.md`
 - Archgate ADR: `.archgate/adrs/ARC-004-local-pipe-hardening.md` with rules in `.archgate/adrs/ARC-004-local-pipe-hardening.rules.ts`
-- Red/green fixtures: `test/architecture-rules.test.ts` (8 fixtures: 1 valid, 7 non-conforming)
+- Worker-reported red/green fixtures (not present at this head; dedicated fixtures land with ticket 06): `test/architecture-rules.test.ts` (8 fixtures: 1 valid, 7 non-conforming)
 - Strict architecture check: 7/7 passing
 
 ## Files changed
@@ -64,7 +64,7 @@ F3, F4 and F10 have protocol reproductions. The design adds private endpoint pla
 - `src/bridge.mjs` — MAX_FRAME_BYTES, bounded plugin socket buffer, bounded stdin buffer
 - `test/bridge-endpoint.test.ts` — updated for always-private-directory shape
 - `test/bridge-auth.test.ts` — socket mode test, oversized frame tests, skipped stolen-token residual test
-- `test/architecture-rules.test.ts` — ARC-004 red/green fixtures
+- `test/architecture-rules.test.ts` — worker-reported ARC-004 fixtures; not present at this head and deferred to ticket 06
 - `.archgate/adrs/ARC-004-local-pipe-hardening.md` — new
 - `.archgate/adrs/ARC-004-local-pipe-hardening.rules.ts` — new
 - `docs/adr/0007-local-pipe-hardening.md` — new

@@ -43,5 +43,5 @@ the runtime evidence.
 - The opt-in live rigs under `tools/acceptance/` now write `r3dlex-mistral-acp.json` inside their own isolated config
   directory, beside their `opencode.json`, and keep only `prestart` in plugin options where a rig uses one. Neither CI
   nor the test suite runs them, so the migration is verified statically only and a live run remains pending.
-- ARC-003 and test/architecture-rules.test.ts carry red/green fixtures. Runtime evidence stays with the settings,
+- ARC-003 enforces the static invariants; dedicated red/green fixtures in test/architecture-rules.test.ts land with ticket 06. Runtime evidence stays with the settings,
   activation and TUI suites, because a static rule cannot prove what a probe executes.

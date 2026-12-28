@@ -83,8 +83,8 @@ had protocol reproductions:
   shape and the legacy bare-socket shape, so old leftovers are still cleaned up.
 - ARC-004 enforces the statically checkable invariants: private directory always
   returned, mode 0700 on creation, mode 0600 on the socket after bind, and
-  `MAX_FRAME_BYTES` present on both sides. Red/green fixtures live in
-  `test/architecture-rules.test.ts`.
+  `MAX_FRAME_BYTES` present on both sides. Dedicated red/green fixtures in
+  `test/architecture-rules.test.ts` land with ticket 06.
 - Ticket 03 stays blocked on the same-uid stolen-token residual (F10). The private
   directory, socket mode, and bounded buffers are implemented and tested; full
   stolen-token refusal is not feasible safely cross-platform without OS-level isolation.

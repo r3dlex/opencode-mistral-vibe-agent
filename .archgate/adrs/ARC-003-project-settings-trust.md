@@ -24,5 +24,5 @@ instead of the options directly.
 
 Rule `settings-trust` checks that `src/settings.ts` declares all ten file-only keys, copies none of the five
 executable/posture keys from the plugin options, and treats an empty override as unset, and that `src/tui.ts` reads no
-executable or posture key from the options directly. test/architecture-rules.test.ts supplies valid and violating
-fixtures. What a probe executes remains runtime-test evidence in the settings, activation and TUI suites.
+executable or posture key from the options directly. Dedicated valid and violating fixtures in
+test/architecture-rules.test.ts land with ticket 06. What a probe executes remains runtime-test evidence in the settings, activation and TUI suites.
