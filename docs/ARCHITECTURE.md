@@ -1028,7 +1028,8 @@ Both modes:
 - Project-level `session.compaction.buffer` had no effect in either of two live workspaces because the key path is
   wrong: OpenCode V2 reads top-level `compaction.buffer`. Automatic compaction also depends on the model's published
   limits and on Vibe's own `auto_compact_threshold` (catalogue default 400,000 on 1M-window models) compacting before
-  OpenCode's ceiling when the configured buffer leaves a higher ceiling (§3.3, §3.7).
+  OpenCode's ceiling when the configured buffer leaves a higher ceiling (§3.3, §3.7). Key path and trigger mechanics
+  are recorded in `.scratch/opencode-vibe-agent-rust/research/auto-compaction-threshold-race.md` (findings 1-2).
 - Skills OpenCode describes and skills Vibe discovers can both be listed to the model in `"vibe"` mode.
 - Deliberate stops (`end_turn`, `cancelled`, `refusal`, `max_turn_requests`) finish with `stop`, and `max_tokens` with
   `length`. OpenCode would show `other` as a provider failure.
