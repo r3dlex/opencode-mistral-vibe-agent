@@ -22,4 +22,4 @@ Status of the remaining exit criteria after ticket-level reconciliation: criteri
 - The live sign-in/allowance run remains deferred to the end as a stress test after the Rust implementation, per the same directive.
 
 ## Provenance
-Operator directive in session on 2026-12-27, confirmed by structured operator approval the same day; recorded by the agent identity r3dlex-superman-bot[bot] under docs/agents/review-identity.md; merge authority remains with the human approver br4vesirrobin.
+Operator directive in session on 2026-12-27, confirmed by structured operator approval the same day; recorded by the agent identity r3dlex-superman-bot[bot] under docs/agents/review-identity.md; merge authority then remained with the human approver br4vesirrobin; the later effort-scoped agent-merge authorization is recorded in docs/agents/review-identity.md.
