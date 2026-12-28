@@ -210,3 +210,9 @@ Review found that docs/ARCHITECTURE.md still declared the freeze active. G4 then
 ## 2026-12-28 — provider-limit documentation follow-up sliced
 
 Ticket 15's PR #6 adds the optional limit.input provider field from the same max_context_length figure as limit.context. G4 refused the docs/SEAMS.md contract edit on that ticket PR, and G8 refused its ticket-file evidence edit; both edits were reverted and recorded in the PR body. Exact-head Spec review allowed the documentation follow-up to follow the code merge only if it was tracked at or before merge. Ticket 21 (21-provider-limit-doc-sync.md) is therefore sliced here as a documentation-only refactor, Blocked by ticket 15, to own the SEAMS provider-contract row and ARCHITECTURE.md §3.7 wording after PR #6 merges. No gate, protected-path rule, source, test or design document is changed by this spec amendment.
+
+## 2026-12-28 — wave 2 merge reconciliation and vehicle correction
+
+PR #5 merged ticket 20 as 8e77768ba84f72019febc4bc5f61efcac58957bd, PR #8 tracked the provider-limit follow-up as 91dc633e5557798cb30b6fba666f7d87bbc2a3ff, and PR #6 merged ticket 15 as c821ef002b99ff285d5730a7b0868cf50d155af3. Each merge followed green hosted CI and clean Standards/Spec exact-head reviews under the recorded effort-scoped authorization; the merge-ready refusals remain recorded in the PR bodies. Tickets 15 and 20 are reconciled to resolved on that verified evidence.
+
+Post-merge vehicle review caught an intake error in ticket 21's initial slicing: docs/SEAMS.md is protected on ticket PRs, so ticket 21 cannot own that edit either. This spec-kind PR therefore synchronizes the SEAMS provider row directly and narrows ticket 21 to an ARCHITECTURE.md §3.7-only documentation refactor, now ready-for-agent with Blocked by none. The initial assignment remains visible above as history; this section records the correction rather than hiding it or weakening G4/G8.
