@@ -55,6 +55,10 @@ Use redacted logs from both Macs where accessible. Record inspected evidence sep
 - src/log.ts rotates one shared file without interprocess locking; this is a diagnostics risk, not evidence of auth failure.
 - Fork notice waiting and NDJSON parse/buffer handling have additional availability risks recorded in the audit; they need independent red tests before changes.
 
+## Ticket 14 tools-list contract follow-up
+
+Ticket 14's protected contract follow-up is tracked by `spec/opencode-vibe-agent-rust--tools-list-contract` (this spec PR), following the ticket-15 precedent for tracking documentation follow-ups at or before merge. PR #30 carries the runtime implementation at exact head `97f96aeeb39dc637ae7680a6d387f3f774c22db6`. The follow-up vehicle carries `docs/adr/0011-precomputed-host-tool-list.md` and the corresponding `docs/SEAMS.md` update. ADR 0011 is used because PR #29 merged `docs/adr/0010-rust-core-redaction-loading.md` into `origin/main` at `d8b24df`; `origin/main` now includes `0010` and ends at `0010`. This spec PR changes no runtime source, tests, gates, or ticket Status lines. Exact-head review remains required before merge.
+
 ## 2026-12-27 — Auto-compaction threshold race: root cause, applied fix and the 09-17 ticket wave
 
 Records from research/auto-compaction-threshold-race.md and research/perf-bottleneck-survey.md; tickets 09-17 under .scratch/opencode-vibe-agent-rust/issues/ slice them. No source code changed; the config change below was applied to the operator's own ~/.vibe/config.toml with a backup.
