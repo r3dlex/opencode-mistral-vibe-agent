@@ -1,6 +1,6 @@
 # local-pipe-hardening: Harden the local bridge against impersonation, cross-user endpoint access and unbounded input.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
 **Status:** blocked (same-uid stolen-token residual, F10 — see below)
 

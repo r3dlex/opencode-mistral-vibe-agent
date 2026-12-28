@@ -1,8 +1,8 @@
 # project-settings-trust: Prevent project-controlled configuration from selecting executables or weakening containment, billing and tool permissions.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** behavior
 

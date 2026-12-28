@@ -12,6 +12,8 @@ The migration freeze is lifted effective 2026-12-27 by André's explicit directi
 
 Status of the remaining exit criteria at lift, recorded rather than assumed met: criterion 3 is partially met (tickets 02-05 and 08 resolved with red-before/green-after evidence; ticket 06 remains open on native Archgate binary provenance) and criterion 4 is partially met (the macOS leg is green locally; no Windows leg has run on the wave yet). Rust-moved features do not merge until ticket 06 closes and a Windows leg is green on the exact head.
 
+Reconciliation update: ticket-level review reclassified criterion 3 rather than treating code landing as acceptance. Ticket 08 is resolved; tickets 02 and 04 are ready-for-agent for their remaining verification; tickets 03, 05 and 06 remain blocked for the residual, contract and provenance reasons recorded in their files. Criterion 4 now has green Ubuntu and Windows Verify legs on PR #3; live OpenCode/Vibe rigs remain unrun.
+
 ## Considered options
 - Treat the in-session directive alone as sufficient without a spec record: rejected; criterion 5 requires the lift through the spec flow, so it is recorded in this ADR and the spec.
 - Hold the freeze until every exit criterion is met: rejected by the operator's explicit decision; the unmet criteria are recorded above as merge blockers for Rust-moved features instead.

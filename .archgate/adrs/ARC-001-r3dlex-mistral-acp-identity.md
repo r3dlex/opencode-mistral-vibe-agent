@@ -18,4 +18,4 @@ The package and plugin ID are opencode-r3dlex-mistral-acp, the provider ID is r3
 
 ## Compliance and enforcement
 
-Rule identity-isolation checks package.json, the identity declarations, settings/log/skill paths and active source for forbidden upstream and unqualified Mistral ACP declarations and global keys. test/architecture-rules.test.ts supplies valid, upstream-identical and shared-global fixtures. Runtime isolation remains a protocol-test responsibility.
+Rule identity-isolation checks package.json, the identity declarations, settings/log/skill paths and active source for forbidden upstream and unqualified Mistral ACP declarations and global keys. Red-before/green-after evidence is the strict architecture scan on the pre-rename and renamed trees; dedicated valid, upstream-identical and shared-global fixtures land with ticket 06 in a ticket PR because spec branches exclude test/**. Runtime isolation remains a protocol-test responsibility.

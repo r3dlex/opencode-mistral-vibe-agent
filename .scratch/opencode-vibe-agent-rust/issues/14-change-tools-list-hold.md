@@ -1,8 +1,8 @@
 # tools-list-hold: Answer tools/list immediately from a precomputed per-session list instead of the 2 s hold.
 
-**Blocked by:** spec-flow approval
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** behavior
 
@@ -10,5 +10,5 @@ src/bridge.mjs holds `tools/list` for HOLD_MS = 2000 (line 85; held-list handlin
 
 ## Acceptance criteria
 
-- [ ] Blocked until the spec flow approves the contract change; no implementation under the active migration freeze.
+- [x] Spec-flow permission to proceed is recorded in docs/adr/0009-migration-freeze-lift.md; red/green evidence and exact-head review remain required before merge.
 - [ ] If approved: red/green evidence at the existing bridge seams (test/bridge-node.test.ts, test/host-tools.test.ts, test/idle.test.ts) and exact-head review before merge.

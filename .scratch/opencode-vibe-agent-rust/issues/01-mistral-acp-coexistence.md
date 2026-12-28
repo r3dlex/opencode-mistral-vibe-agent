@@ -1,8 +1,8 @@
 # mistral-acp-coexistence: Register Mistral ACP beside upstream Vibe Agent without duplicate plugin/provider IDs or shared mutable namespaces.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** blocked — live sign-in/allowance and several registration surfaces remain verification debt; the real sign-in run is deferred to the final stress test.
 
 **Kind:** behavior
 

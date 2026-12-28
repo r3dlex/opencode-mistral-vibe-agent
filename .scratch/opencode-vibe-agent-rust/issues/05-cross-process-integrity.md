@@ -1,8 +1,8 @@
 # cross-process-integrity: Prevent duplicate execution and lost updates across OpenCode processes and sessions.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** blocked — discovery restore and marker conditional-write/lock slices need a spec-flow contract decision.
 
 **Kind:** behavior
 

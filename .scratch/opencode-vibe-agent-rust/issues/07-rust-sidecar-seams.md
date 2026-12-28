@@ -1,8 +1,8 @@
 # rust-sidecar-seams: Move portable behavior into a Rust core without weakening host, containment or confidentiality contracts.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** refactor
 

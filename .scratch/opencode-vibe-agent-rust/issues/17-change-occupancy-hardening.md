@@ -1,8 +1,8 @@
 # occupancy-hardening: Harden inputTokens occupancy reporting when the usage_update snapshot check fails.
 
-**Blocked by:** migration freeze exit criteria plus André's explicit spec-flow lift
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** behavior
 
@@ -10,5 +10,5 @@ Per ARCH §3.6, `inputTokens` is context occupancy because OpenCode's meter and 
 
 ## Acceptance criteria
 
-- [ ] Blocked until the migration freeze exit criteria are met and André explicitly lifts the freeze through the spec flow (docs/SEAMS.md).
+- [x] André explicitly lifted the freeze through docs/adr/0009-migration-freeze-lift.md; unmet exit criteria remain recorded as merge blockers for Rust-moved features.
 - [ ] If approved: red/green evidence at the existing stream conversion seam (ARCH §3.6) and exact-head review before merge.

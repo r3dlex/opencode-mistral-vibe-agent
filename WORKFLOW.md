@@ -2,7 +2,7 @@
 
 ## Authority
 
-Read AGENTS.md, CONTRIBUTING.md, docs/SEAMS.md and the relevant section of docs/ARCHITECTURE.md before changing behavior. Migration freeze is active under docs/adr/0005-migration-freeze.md. The Superman block in AGENTS.md and superman.config.json govern repository workflow; the code and CI win if this document drifts.
+Read AGENTS.md, CONTRIBUTING.md, docs/SEAMS.md and the relevant section of docs/ARCHITECTURE.md before changing behavior. The migration freeze was lifted under docs/adr/0009-migration-freeze-lift.md; docs/SEAMS.md remains the governing seam registry and implementation movement still requires red-before/green-after evidence and exact-head review. The Superman block in AGENTS.md and superman.config.json govern repository workflow; the code and CI win if this document drifts.
 
 ## Flows
 

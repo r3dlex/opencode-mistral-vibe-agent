@@ -1,6 +1,6 @@
 # Identity and seam registry
 
-Status: migration freeze ACTIVE. This registry is the pre-implementation contract for the Vibe agent Rustification. Other agent products are collision references only, not implementation targets.
+Status: migration freeze LIFTED by André's explicit directive under docs/adr/0009-migration-freeze-lift.md (exit criterion 5). This registry remains the governing identity and existing-seam contract for the Vibe agent Rustification: implementation movement requires red-before/green-after evidence at these seams and exact-head review. Other agent products are collision references only, not implementation targets.
 
 ## Final identity
 

@@ -1,8 +1,8 @@
 # test-infra-load-hardening: Harden test infrastructure against load-sensitive flakes and late-response races.
 
-**Blocked by:** spec/opencode-vibe-agent-rust (ticket-worktree vehicle; installation-coverage trim pending)
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** behavior
 
