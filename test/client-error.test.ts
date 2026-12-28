@@ -8,6 +8,10 @@
 // should not be copied into an Error the host keeps.
 
 import { describe, expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { running } from "../src/runtime/process.ts"
 import { harness, userPrompt } from "./lib/harness.ts"
 
 describe("an error a child raised", () => {
@@ -101,6 +105,30 @@ describe("an error a child raised", () => {
       expect(message).not.toContain("vibe --setup")
     } finally {
       await h.dispose()
+    }
+  }, 30_000)
+})
+
+describe("a child that cannot start", () => {
+  test("a stale cached binary path names the directory and the reason, with nothing left running", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vibe-stale-binary-"))
+    const stale = join(dir, "deleted-vibe-acp")
+    const escaped: unknown[] = []
+    const listener = (error: Error) => escaped.push(error)
+    process.on("uncaughtException", listener)
+    const h = harness({ turns: [[{ text: "never delivered" }]] }, { launcherBinary: stale })
+    try {
+      const result = await h.settle({ prompt: userPrompt("go") })
+      expect(result.error).toBeDefined()
+      const message = result.error instanceof Error ? result.error.message : String(result.error)
+      expect(message).toContain("vibe-acp could not start")
+      expect(message).toContain("ENOENT")
+      expect(escaped).toHaveLength(0)
+      expect(running()).toBe(0)
+    } finally {
+      process.off("uncaughtException", listener)
+      await h.dispose()
+      rmSync(dir, { recursive: true, force: true })
     }
   }, 30_000)
 })
