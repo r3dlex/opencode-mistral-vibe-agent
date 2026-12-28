@@ -50,5 +50,5 @@ Implementation movement into Rust, production sidecars, contract changes, module
 1. Final IDs and this registry are reviewed, ARC-001 is green, and the isolated OpenCode coexistence observation is recorded.
 2. Every seam above has an owner, current contract, verification command and compatibility policy; any missing evidence is recorded rather than assumed.
 3. Security tickets 02 through 06 and 08 are resolved with red-before/green-after evidence. Ticket 01 identity work and ticket 07 Rust design remain separate from permission to move code.
-4. The full host compatibility suite, typecheck, lint and strict Archgate checks pass on the required macOS and Windows legs.
+4. The full host compatibility suite, typecheck, lint and strict Archgate checks pass on the required macOS and Windows legs. The current hosted matrix is Ubuntu and Windows; Ubuntu is additional evidence, not a substitute for macOS, and the macOS CI leg remains open rather than assumed satisfied.
 5. André explicitly lifts the freeze through the spec flow. An agent, a green compile or a passing focused test cannot lift it locally.

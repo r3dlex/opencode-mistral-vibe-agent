@@ -15,7 +15,7 @@ F8 and F9 are covered by meta-rules: workflow-referenced package scripts exist, 
 
 ## Current evidence (2026-12-27)
 
-- ARC-002 focused fixtures: 2 pass, 0 fail (valid full-SHA/exact-npm workflow and hostile mutable-action/missing-script/floating-npm workflow).
+- Worker-reported ARC-002 focused fixtures (historical evidence; test/architecture-rules.test.ts is not present at this head and lands with ticket 06): 2 pass, 0 fail (valid full-SHA/exact-npm workflow and hostile mutable-action/missing-script/floating-npm workflow).
 - `actionlint .github/workflows/ci.yml` and `actionlint .github/workflows/publish-npm.yml`: exit 0.
 - `git diff --check`: clean.
 - The workflow diff pins checkout, setup-bun, upload/download-artifact and setup-node to full commit SHAs; the publish npm CLI is exactly 11.15.0; CI runs `bun run architecture:check` on Ubuntu after a successful install.
