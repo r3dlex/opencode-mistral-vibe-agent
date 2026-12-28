@@ -22,4 +22,4 @@ Before ticket 15, src/plugin.ts `modelInfo` published `limit: { context, output 
 
 ## Source correction (2026-12-28)
 
-The merged implementation and test copied `model.context` into `limit.input` and asserted equality, including the host-default case. That is not an explicit input measurement and conflicts with fail-closed omission for unknown data. The merge evidence above is retained as history, but it does not resolve the corrected contract. Ticket 22 must remove the unsupported field or replace it with an explicitly sourced optional value and new red/green evidence.
+The merged implementation and test copied `model.context` into `limit.input` and asserted equality, including the host-default case. That is not an explicit input measurement and conflicts with fail-closed omission for unknown data. The merge evidence above is retained as history, but it does not resolve the corrected contract. Ticket 22 must remove the unsupported field or replace it only under the canonical fail-closed contract and new red/green evidence defined in `spec.md` (section 'provider input source correction').

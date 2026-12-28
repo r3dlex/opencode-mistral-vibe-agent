@@ -10,6 +10,6 @@ PR #6 published `limit.input` by copying `model.context` or the host default, an
 
 ## Acceptance criteria
 
-- [ ] Remove the context-copied field and its opposite test. A replacement may publish `limit.input` only from an explicit models.dev input value for the exact model id or a single unambiguous claim alias; conflict, unusable, alias-ambiguous, and absent data omit the field. Never copy context, infer context-output, or substitute the host default.
-- [ ] Red/green evidence at the provider seam covers exact id, single-claim alias, conflict, unusable, and absent data, including proof that no input figure is published for unknown data. Full gates and fresh exact-head Standards and Spec reviews pass before merge.
-- [ ] Ticket 21 corrects the SEAMS and ARCHITECTURE wording after the code correction lands through their compliant documentation vehicles. No live OpenCode or Vibe configuration is read to fill missing evidence.
+- [ ] Remove the context-copied field and its opposite test. Any replacement must satisfy the canonical fail-closed contract in `spec.md` (section 'provider input source correction') in full, including its exact-id/single-claim-alias source rule, every omission case, and its context-copy, context-output-inference, and host-default prohibitions.
+- [ ] Red/green evidence at the provider seam covers exact id, single-claim alias, conflict, unusable, alias-ambiguous, absent data, and the host-default case, including proof that no input figure is published for unknown or ambiguous data and that context copying and context-output inference are not used. Full gates and fresh exact-head Standards and Spec reviews pass before merge.
+- [ ] After the code correction lands, ticket 21 corrects only ARCHITECTURE.md §3.7 and a separate spec-kind SEAMS documentation vehicle corrects the SEAMS provider row; their evidence cross-links the exact-head SHAs. No live OpenCode or Vibe configuration is read to fill missing evidence.
