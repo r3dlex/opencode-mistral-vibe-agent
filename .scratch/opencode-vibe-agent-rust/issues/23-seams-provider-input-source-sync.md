@@ -1,8 +1,8 @@
 # seams-provider-input-source-sync: Track the spec-kind SEAMS correction for limit.input.
 
-**Blocked by:** 22
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** refactor
 
