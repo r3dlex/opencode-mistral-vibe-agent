@@ -216,12 +216,3 @@ Review found that docs/ARCHITECTURE.md still declared the freeze active. G4 then
 
 These decisions amend the tracker and research record only. They preserve the existing public tests, refresh semantics, wire timing, and occupancy contract and make no production-code change.
 
-## 2026-12-28 — active-turn credential transition contract
-
-Ticket 04's remaining live-turn case is specified without inventing mid-turn cancellation semantics:
-
-- An account or credential transition does not retroactively cancel a turn that was already admitted. ARCH §3.5's cancellation list does not include that transition, and §5 already describes allowance refusal as an early guard rather than a guarantee. This is a recorded residual, not a claim of mid-turn revocation; a stronger abort guarantee needs a separate runtime-supported design and ticket.
-- Every new prompt dispatch, including every stale-turn resend in Sessions.dispatch, re-runs the §5 identity/read and account/read gate, the model attestation, and the allowance guard immediately before client.prompt. No earlier check is reused. A failed, malformed, or unknown reading refuses that resend before dispatch.
-- The existing exactly-once marker and stale-turn recovery rules remain intact: a refused resend is not counted as delivered, recovery state is not left claiming an admitted turn, and the next prompt re-reads identity and account.
-
-The spec branch records this decision only. Ticket 04 owns the red/green fake-ACP evidence and any minimal production fix at the existing dispatch seam.
