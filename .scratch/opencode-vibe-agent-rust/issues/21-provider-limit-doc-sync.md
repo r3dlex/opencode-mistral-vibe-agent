@@ -1,8 +1,8 @@
 # provider-limit-doc-sync: Record the published limit.input contract in ARCHITECTURE.md §3.7.
 
-**Blocked by:** 22
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** refactor
 

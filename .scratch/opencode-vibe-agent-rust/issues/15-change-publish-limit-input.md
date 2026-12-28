@@ -1,8 +1,8 @@
 # publish-limit-input: Publish limit.input alongside limit.context in the model info.
 
-**Blocked by:** 22
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** resolved
 
 **Kind:** behavior
 
@@ -11,7 +11,7 @@ Before ticket 15, src/plugin.ts `modelInfo` published `limit: { context, output 
 ## Acceptance criteria
 
 - [x] André explicitly lifted the freeze through docs/adr/0009-migration-freeze-lift.md; unmet exit criteria remain recorded as merge blockers for Rust-moved features.
-- [ ] Red/green evidence for the corrected explicit-source contract at the provider seam and exact-head review before resolution.
+- [x] Red/green evidence for the corrected explicit-source contract at the provider seam and exact-head review before resolution.
 
 ## Merge evidence
 
@@ -23,3 +23,7 @@ Before ticket 15, src/plugin.ts `modelInfo` published `limit: { context, output 
 ## Source correction (2026-12-28)
 
 `model.context` and the host default are not independent input measurements; unknown or ambiguous data must omit `limit.input` rather than copy or infer it. The SEAMS synchronization recorded above carries that context-copy source; ticket 23 tracks its correction in spec/opencode-vibe-agent-rust--provider-input-seams-sync after ticket 22. Ticket 22 owns removal or a replacement satisfying the canonical fail-closed contract in `spec.md` (section 'provider input source correction'), with new red/green evidence and no `CATALOG_VERSION` change.
+
+## Correction resolution evidence
+
+- PR #22 merged as 2374036fe0c5af04c6dc8db43f7c793d25f9e31e at 2026-12-28T19:23:42Z from exact head 0b45a9d4bde18ca3bca7ed2b92c73d14e94f8d77. Its provider-seam red/green matrix (97 pass / 9 fail before, 106 pass / 0 fail after), full pinned gate, hosted CI run 52366642481, and exact-head Standards review ses_d41f2dae7ffefaqi4RMwD37bTJ and Spec review ses_d41f2d69cffeP6Yk3AJM8G8yUL satisfy AC2 for the corrected fail-closed contract through removal. This resolution does not revive `limit.input`; tickets 21 and 23 own the remaining documentation corrections.
