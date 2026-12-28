@@ -72,8 +72,9 @@ node tools/acceptance/canned-live.mjs --vibe-acp <path-to-vibe-acp> --opencode <
 ```
 
 The model server records each request, and the checks read what Vibe sent to the model: a message undone in OpenCode has
-to be missing from it. The scenarios cover undo, compaction, fork, cancelling, the `env` setting, and one session used
-from two OpenCode processes.
+to be missing from it. The scenarios cover undo, compaction, fork, cancelling (alone and mid-turn beside a live bystander
+turn), runtime-child respawn with session reopen and bridge re-declaration, the `env`
+setting, and one session used from two OpenCode processes.
 
 | Flag | Effect |
 |---|---|

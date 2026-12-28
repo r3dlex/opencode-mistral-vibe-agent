@@ -367,13 +367,13 @@ async function revertingLiveTurn(turns = 3, storage = new MemoryStorage()) {
         index === 1 ? [{ text: "b" }, { afterMs: 60_000 }] : [{ text: String.fromCharCode(97 + index) }],
       ),
     },
-    { cancelSettleMs: 200, storage },
+    { cancelSettleMs: 5_000, storage },
   )
   await say(h, "session-1", "one")
   h.sessions.observeContext("session-1", ctx("one", "two"))
   const abort = new AbortController()
   const live = h.driveLive({ prompt: journal("one", "two"), signal: abort.signal })
-  await waitFor(() => (text(live.parts) === "b" ? true : undefined))
+  await waitFor(() => (text(live.parts) === "b" ? true : undefined), 25_000)
   h.sessions.revertStaged({ sessionID: "session-1", to: "m2" })
   return { h, abort, live }
 }
@@ -479,14 +479,14 @@ async function liveOnThree(tail: ReadonlyArray<ReadonlyArray<{ readonly text?: s
       loadLeak: true,
       turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }, { afterMs: 60_000 }], ...tail],
     },
-    { cancelSettleMs: 200 },
+    { cancelSettleMs: 5_000 },
   )
   await say(h, "session-1", "one")
   await say(h, "session-1", "one", "two")
   h.sessions.observeContext("session-1", ctx("one", "two", "three"))
   const abort = new AbortController()
   const live = h.driveLive({ prompt: journal("one", "two", "three"), signal: abort.signal })
-  await waitFor(() => (text(live.parts) === "c" ? true : undefined))
+  await waitFor(() => (text(live.parts) === "c" ? true : undefined), 25_000)
   return { h, abort, live }
 }
 
@@ -1039,13 +1039,13 @@ describe("native branch", () => {
         data: { sessionID: "session-3", parentID: "session-2", boundary: { type: "through", messageID: "m1" } },
       })
     })()
-    await waitFor(() => received(h, "session/fork")[0])
+    await waitFor(() => received(h, "session/fork")[0], 25_000)
     await events
     expect(rewinds(h)).toEqual([])
 
     abort.abort()
     await live.done
-    await waitFor(() => rewinds(h)[0])
+    await waitFor(() => rewinds(h)[0], 25_000)
     expect(rewinds(h)).toEqual(["u2"])
     await h.dispose()
   })

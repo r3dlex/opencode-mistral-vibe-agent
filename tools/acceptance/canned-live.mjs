@@ -326,6 +326,99 @@ const deliveriesOf = (text) =>
     return JSON.stringify(latest?.content ?? "").includes(text)
   }).length
 
+const pluginLogFile = path.join(run, "xdg", "data", "opencode", "log", "opencode-r3dlex-mistral-acp.log")
+
+const runtimeChildPid = (notBeforeMs) => {
+  const active = path.join(vibeHome, "logs", "session", "active")
+  const unified = path.join(vibeHome, "logs", "session", "unified")
+  const bornThisScenario = (uuid) => {
+    try {
+      const stat = fs.statSync(path.join(unified, uuid))
+      return (stat.birthtimeMs || stat.ctimeMs) >= notBeforeMs
+    } catch {
+      return false
+    }
+  }
+  const fail = (reason) => ({ pid: undefined, reason })
+  let names
+  try {
+    names = fs.readdirSync(active)
+  } catch (error) {
+    return fail(`lease directory unreadable: ${error.message}`)
+  }
+  const candidates = []
+  for (const name of names) {
+    if (!name.endsWith(".lock.json")) continue
+    const uuid = name.slice(0, -".lock.json".length)
+    const related = bornThisScenario(uuid)
+    let lease
+    try {
+      lease = JSON.parse(fs.readFileSync(path.join(active, name), "utf8"))
+    } catch {
+      if (related) return fail(`malformed lease of a session opened in this scenario: ${name}`)
+      continue
+    }
+    const pid = Number(lease?.process_id)
+    const acquired = Date.parse(lease?.acquired_at)
+    const sessionId = String(lease?.session_id ?? "")
+    const claimed = related || bornThisScenario(sessionId)
+    if (!Number.isInteger(pid) || pid <= 0 || !Number.isFinite(acquired) || sessionId !== uuid) {
+      if (claimed) return fail(`malformed lease claiming a session opened in this scenario: ${name}`)
+      continue
+    }
+    if (acquired < notBeforeMs) continue
+    if (!bornThisScenario(sessionId)) return fail(`lease acquired in this scenario but owned by an earlier session: ${name}`)
+    candidates.push({ pid, name })
+  }
+  if (candidates.length === 0) return fail("no lease acquired by a session opened in this scenario")
+  if (candidates.length > 1) return fail(`ambiguous leases: ${candidates.map((candidate) => candidate.name).join(", ")}`)
+  return { pid: candidates[0].pid, reason: candidates[0].name }
+}
+
+function kill(pid) {
+  try {
+    process.kill(pid, "SIGKILL")
+    return true
+  } catch {
+    return false
+  }
+}
+
+function notesOf(session, event) {
+  let text = ""
+  try {
+    text = fs.readFileSync(pluginLogFile, "utf8")
+  } catch {
+    return []
+  }
+  return text.split("\n").filter((line) => line.includes(`[r3dlex-mistral-acp] ${event} `) && line.includes(session))
+}
+
+const renderedPrompt = (text) => `<user>\n${text}\n</user>`
+const isTitleRequest = (entry) => String(entry.body.messages[0]?.content ?? "").includes("You name coding-agent sessions")
+const promptRequests = () => requests.filter((entry) => !isTitleRequest(entry))
+const promptContextOf = (text) => {
+  const entry = promptRequests().findLast((candidate) => candidate.body.messages.some((message) => String(message.content ?? "").includes(renderedPrompt(text))))
+  return entry ? entry.body.messages.map((message) => String(message.content ?? "")).join("\n") : ""
+}
+const promptDeliveriesOf = (text) =>
+  promptRequests().filter((entry) => {
+    const latest = entry.body.messages.findLast((message) => message.role === "user")
+    const content = String(latest?.content ?? "")
+    return content === renderedPrompt(text) || content.endsWith(`${renderedPrompt(text)}\n</opencode-transcript>`)
+  }).length
+function checkPromptContext(name, latest, expected) {
+  const context = promptContextOf(latest)
+  const got = Object.fromEntries(Object.keys(expected).map((text) => [text, context.split(renderedPrompt(text)).length - 1]))
+  const same = Object.entries(expected).every(([text, count]) => got[text] === count)
+  check(name, same, `got ${JSON.stringify(got)}, want ${JSON.stringify(expected)}`)
+}
+function checkPromptDeliveries(name, expected) {
+  const got = Object.fromEntries(Object.keys(expected).map((text) => [text, promptDeliveriesOf(text)]))
+  const same = Object.entries(expected).every(([text, want]) => got[text] === want)
+  check(name, same, `got ${JSON.stringify(got)}, want ${JSON.stringify(expected)}`)
+}
+
 let failures = 0
 function check(name, passed, evidence = "") {
   if (!passed) failures += 1
@@ -370,6 +463,46 @@ const SCENARIOS = {
     await undo(a, session, "O-5")
     await turn(a, session, "O-6")
     checkContext("an undo of the turn after them", "O-6", { "O-1": 1, "O-5": 0, "O-6": 1 })
+  },
+  async respawn(a) {
+    const startedAt = Date.now()
+    const session = await create(a, "respawn")
+    await turn(a, session, "R-1")
+    const lease = runtimeChildPid(startedAt)
+    const child = lease.pid
+    check("the session's runtime child is found from its Vibe lease", Number.isInteger(child), lease.reason)
+    check("the runtime child is killed between turns", Number.isInteger(child) && kill(child), `${lease.reason} pid=${JSON.stringify(child ?? null)}`)
+    const shown = await turn(a, session, "R-2")
+    check("the turn after the respawn carries no restart notice", !RESTART_NOTICE.test(shown), shown)
+    checkPromptContext("the reopened session keeps every prompt once", "R-2", { "R-1": 1, "R-2": 1 })
+    checkPromptDeliveries("each prompt is delivered exactly once across the respawn", { "R-1": 1, "R-2": 1 })
+    const loaded = notesOf(session, "session.loaded").length
+    const created = notesOf(session, "session.created").length
+    const restarted = notesOf(session, "session.restarted").length
+    check("the session is reopened with session/load, never re-created or restarted", loaded >= 1 && created === 1 && restarted === 0, `loaded=${loaded} created=${created} restarted=${restarted}`)
+    const advertised = notesOf(session, "tools.advertised").length
+    check("the respawn re-declares the bridge and it says hello again", advertised >= 2, `tools.advertised=${advertised}`)
+  },
+  async "cancel-mid-turn"(a) {
+    const cancelled = await create(a, "cancel-mid-turn-cancelled")
+    const bystander = await create(a, "cancel-mid-turn-bystander")
+    const releaseCancelled = await sendHeld(a, cancelled, "L-1")
+    const releaseBystander = await sendHeld(a, bystander, "L-2")
+    await interrupt(a, cancelled)
+    releaseCancelled()
+    releaseBystander()
+    const bystanderDone = await until(async () => {
+      const now = await messages(a, bystander)
+      return idle(now) ? now : undefined
+    }, "the bystander turn")
+    const bystanderShown = JSON.stringify(bystanderDone)
+    check("the cancel settles only its own session", bystanderDone[0].outcome !== "failed" && bystanderShown.includes("canned-reply-"), bystanderShown.slice(0, 400))
+    const afterCancelled = await turn(a, cancelled, "L-3")
+    const afterBystander = await turn(a, bystander, "L-4")
+    check("neither follow-up carries a restart notice", !RESTART_NOTICE.test(afterCancelled) && !RESTART_NOTICE.test(afterBystander), `${afterCancelled.slice(0, 200)} ${afterBystander.slice(0, 200)}`)
+    checkPromptContext("the cancelled session keeps its delivered prompt once", "L-3", { "L-1": 1, "L-3": 1 })
+    checkPromptContext("the bystander keeps its own prompts once", "L-4", { "L-2": 1, "L-4": 1 })
+    checkPromptDeliveries("every prompt is delivered exactly once, the cancelled one never resubmitted", { "L-1": 1, "L-2": 1, "L-3": 1, "L-4": 1 })
   },
   async compact(a) {
     const session = await create(a, "compact")
