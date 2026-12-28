@@ -1722,7 +1722,6 @@ export function modelInfo(
     // where it states none: a zero would read as "no output at all".
     limit: {
       context: model.context ?? defaults.limit.context,
-      input: model.context ?? defaults.limit.context,
       output: output ?? defaults.limit.output,
     },
     variants: model.thinking.map((level) => ({
