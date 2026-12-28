@@ -182,7 +182,7 @@ running.
   back, so a blind overwrite cannot erase the other process's marker; a marker take-back and the invalidation
   of a failed write leave a moved or unreadable row standing. The check and the write are still two operations, so a
   row that moves inside that window can still be overwritten: closing it needs a conditional write or an interprocess
-  lock, both outside the migration freeze (§6).
+  lock, both requiring a spec-flow contract decision (§6).
 - A read that fails keeps what this process holds; the marker write is the fail-closed point, refusing the turn
   rather than writing blind over a row it could not read.
 - A compaction of a moved session restarts the Vibe session from the summary on the next turn.
@@ -1013,14 +1013,14 @@ Both modes:
 - A session whose last delivery cannot be proven stays refused, to avoid running a message twice (§3.1).
 - Discovery restores the model it captured before inspecting levels, and that restore can still overwrite a newer
   choice another process made meanwhile: ACP offers no conditional write and no read of the durable value, so closing
-  it needs a contract change or an interprocess lock, both outside the migration freeze (§3.7).
+  it needs a contract change or an interprocess lock, both requiring a spec-flow contract decision (§3.7).
 - The marker write's moved-row check and its write are two operations, so a row that moves inside that window
   can still be overwritten (§3.1).
 - The acknowledgement and the settle of a taken turn write the delivered count without a moved-row check and are
   left unchanged: after Vibe accepted the prompt, skipping the write leaves the accepted delivery unrecorded, and
   the marker that would let a restart prove it may already be a foreign row's, while writing blind can erase
   a foreign row's marker. Choosing between the two needs a conditional write or an interprocess lock, both
-  outside the migration freeze (§3.1).
+  requiring a spec-flow contract decision (§3.1).
 - A lineage restart removes the stored row without a moved-row check (§3.1).
 - A model Vibe's catalogue does not describe keeps OpenCode's 200,000-token default window (§3.7).
 - Project-level `session.compaction.buffer` had no effect in either of two live workspaces because the key path is
@@ -1053,7 +1053,7 @@ Not verified in a live run: the desktop app's notices (§3.10).
 
 ## 7. Zero-trust seams and enforcement
 
-Migration freeze is active under docs/adr/0005-migration-freeze.md; docs/SEAMS.md is the canonical identity and existing-seam registry. This section appended the zero-trust review without renumbering the contracts above. A trust seam is a point where data or capability crosses between modules or principals with different trust. Origin alone never makes input authoritative.
+The migration freeze was lifted under docs/adr/0009-migration-freeze-lift.md; docs/SEAMS.md remains the canonical identity and existing-seam registry, and implementation movement still requires red-before/green-after evidence and exact-head review. This section appended the zero-trust review without renumbering the contracts above. A trust seam is a point where data or capability crosses between modules or principals with different trust. Origin alone never makes input authoritative.
 
 | Seam | Hostile peer assumed | Required evidence |
 | --- | --- | --- |
