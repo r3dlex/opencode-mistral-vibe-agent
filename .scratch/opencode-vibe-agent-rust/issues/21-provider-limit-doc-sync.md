@@ -1,17 +1,21 @@
 # provider-limit-doc-sync: Record the published limit.input contract in ARCHITECTURE.md §3.7.
 
-**Blocked by:** none
+**Blocked by:** 22
 
-**Status:** resolved
+**Status:** blocked
 
 **Kind:** refactor
 
-Ticket 15 merged in PR #6 with the optional OpenCode model limit.input field derived from the same catalogue max_context_length figure as limit.context. Post-merge vehicle review caught an intake error in this ticket's initial slicing: docs/SEAMS.md is protected on ticket PRs, so this ticket cannot own that edit. The wave-2 spec-kind reconciliation PR owns and lands the SEAMS provider-row synchronization; this ticket owns only the docs/ARCHITECTURE.md §3.7 wording on its documentation ticket vehicle. No distinct input-limit source is invented and the compaction window remains unchanged.
+`limit.input` currently derives from the catalogue max_context_length figure in ARCHITECTURE.md §3.7. Context and the host default are not independent input measurements; unknown or ambiguous data must omit the field. Ticket 22 owns the code correction. This ticket owns only the ARCHITECTURE.md §3.7 correction after ticket 22. Ticket 23 tracks the SEAMS correction in spec/opencode-vibe-agent-rust--provider-input-seams-sync because G4 protects docs/SEAMS.md on ticket PRs.
 
 ## Acceptance criteria
 
-- [x] docs/ARCHITECTURE.md §3.7 records the optional limit.input field published alongside limit.context from the same max_context_length catalogue figure, while the output-cap behavior and OpenCode's min(input, context) window remain unchanged.
-- [x] Evidence names the G4 refusal on ticket 15's PR, the spec-kind SEAMS vehicle, and this ticket's ARCHITECTURE documentation seam; the prose-only change carries no red step, bun run check and bun run architecture:check are green, and no gate is skipped or suppressed.
+- [ ] docs/ARCHITECTURE.md §3.7 uses the canonical wording from `spec.md` (section 'provider input source correction') without narrowing any source, omission, or prohibition case, while the output-cap behavior remains unchanged.
+- [ ] Evidence names the G4 refusal on ticket 15's PR, this ticket's ARCHITECTURE-only documentation seam, ticket 23, and spec/opencode-vibe-agent-rust--provider-input-seams-sync for SEAMS, with exact-head SHA cross-links between both documentation evidence records; the prose-only change carries no red step, bun run check and bun run architecture:check are green, and no gate is skipped or suppressed.
+
+## History (superseded resolution)
+
+PR #11 previously merged this ticket with Status resolved and checked criteria that recorded limit.input as derived from the same max_context_length catalogue figure as limit.context. Post-merge review classified that published contract as an intake error (see the spec.md section on the provider input source correction): context and the host default are not independent input measurements, and the canonical contract omits the field unless the OpenCode models.dev mirror states a usable positive integer for the exact model id or a single unambiguous claim alias. This ticket is therefore re-opened as Blocked by 22 with Status blocked, owning only the ARCHITECTURE.md §3.7 correction after ticket 22. The earlier merge record is preserved below as history, not as the governing state.
 
 ## Merge evidence
 
