@@ -12,7 +12,7 @@ F1 and F5 from the zero-trust review are reproduced at the settings/public activ
 
 - [x] Red tests fail on the current tree and pass after the fix; settings and activation suites pass on both platforms.
 - [x] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
-## Evidence (2026-12-27, ticket-02 implementation agent; macOS leg only)
+## Evidence (2026-12-27, ticket-02 implementation agent; historical macOS-leg worker record; test/architecture-rules.test.ts is not present at this head and lands with ticket 06)
 
 Public seams: resolveOptions / configDirectory / settingsPath (test/settings.test.ts), plugin activation
 (test/activation.test.ts), TUI startup (test/tui.test.ts), and the static rule ARC-003
@@ -70,7 +70,7 @@ The opt-in rigs under tools/acceptance/ were migrated to the file-only contract 
   migration in its Consequences.
 
 Checks run: node --check on the four modified .mjs files and git diff --check. Live verification remains pending: no
-live OpenCode or Vibe run was made, so no rig is claimed to pass and the acceptance criteria above are untouched.
+live OpenCode or Vibe run was made, so no rig is claimed to pass and no live-rig acceptance evidence is added here.
 
 ## Acceptance-rig functional identity follow-up (2026-12-27, static only)
 

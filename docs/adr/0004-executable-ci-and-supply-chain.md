@@ -22,6 +22,6 @@ Architecture rules run in strict mode in current CI and Lefthook. Native tools s
 
 ## Consequences
 
-- ARC-002 checks workflow script references, action revisions and the npm CLI pin with red/green fixtures.
+- ARC-002 checks workflow script references, action revisions and the npm CLI pin; dedicated red/green fixtures in test/architecture-rules.test.ts land with ticket 06.
 - Action tag updates require resolving and recording a new commit SHA through the spec flow.
 - Superman CI remains draft until its runner and tool profile matches this repository; direct Archgate enforcement does not claim that adoption is complete.

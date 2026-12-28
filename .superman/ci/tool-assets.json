@@ -2,7 +2,7 @@
   "deno": {
     "version": "2.9.9",
     "status": "accepted",
-    "approval": "Adapted from r3dlex/superman .superman/ci/tool-assets.json at commit c326803 (URLs and digests unchanged; the denort section and the deno-bootstrap config/capability/env/declaration digests array are omitted because this repository has no .superman/deno-bootstrap directory; the deno binary pins are retained; approval text unchanged; its citations resolve in r3dlex/superman): tool pins update 2026-12-13 (spec decision 1, .scratch/tool-pins-2026-12/spec.md; candidate record .scratch/tool-pins-2026-12/deno-2.9.9-artifact-candidate.md)",
+    "approval": "Recorded from the r3dlex/ai-tool-workspace adaptation of r3dlex/superman .superman/ci/tool-assets.json at commit c326803 (URLs and digests unchanged; the denort section and the deno-bootstrap config/capability/env/declaration digests array are omitted because this repository has no .superman/deno-bootstrap directory; the deno binary pins are retained; upstream approval citations unchanged; they resolve in r3dlex/superman): tool pins update 2026-12-13 (spec decision 1, .scratch/tool-pins-2026-12/spec.md; candidate record .scratch/tool-pins-2026-12/deno-2.9.9-artifact-candidate.md)",
     "sourceCommit": "2dd4b99cebf52880ce1a8549fb4bdb2b5850335f",
     "darwin-arm64": {
       "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip",
@@ -23,7 +23,7 @@
   "archgate": {
     "version": "0.63.0",
     "status": "accepted",
-    "approval": "Adapted from r3dlex/superman .superman/ci/tool-assets.json at commit c326803 (URLs and digests unchanged; the denort section and the deno-bootstrap config/capability/env/declaration digests array are omitted because this repository has no .superman/deno-bootstrap directory; the deno binary pins are retained; approval text unchanged; its citations resolve in r3dlex/superman): tool pins update 2026-12-13 (spec decision 2, .scratch/tool-pins-2026-12/spec.md; Andre approved exact archive sha256 df4947b90150fe5e19fc6eb636892e61ece6a0af279a485163c09577ae30d08a; linux-arm64 self-build of archgate/cli 22df2f144b410c8519b8fca4c4a41829376c2e15 in node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255 with checksum-verified Bun 1.4.5, upstream suite 3048 pass / 42 skip / 0 fail; upstream v0.63.0 darwin-arm64/linux-x64 archive digests verified against release .sha256 files 2026-12-13)",
+    "approval": "Recorded from the r3dlex/ai-tool-workspace adaptation of r3dlex/superman .superman/ci/tool-assets.json at commit c326803 (URLs and digests unchanged; the denort section and the deno-bootstrap config/capability/env/declaration digests array are omitted because this repository has no .superman/deno-bootstrap directory; the deno binary pins are retained; upstream approval citations unchanged; they resolve in r3dlex/superman): tool pins update 2026-12-13 (spec decision 2, .scratch/tool-pins-2026-12/spec.md; Andre approved exact archive sha256 df4947b90150fe5e19fc6eb636892e61ece6a0af279a485163c09577ae30d08a; linux-arm64 self-build of archgate/cli 22df2f144b410c8519b8fca4c4a41829376c2e15 in node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255 with checksum-verified Bun 1.4.5, upstream suite 3048 pass / 42 skip / 0 fail; upstream v0.63.0 darwin-arm64/linux-x64 archive digests verified against release .sha256 files 2026-12-13)",
     "sourceCommit": "22df2f144b410c8519b8fca4c4a41829376c2e15",
     "darwin-arm64": {
       "url": "https://github.com/archgate/cli/releases/download/v0.63.0/archgate-darwin-arm64.tar.gz",
@@ -42,7 +42,7 @@
   "trivy": {
     "version": "0.77.0",
     "status": "accepted",
-    "approval": "Adapted from r3dlex/superman .superman/ci/tool-assets.json at commit c326803 (URLs and digests unchanged; the denort section and the deno-bootstrap config/capability/env/declaration digests array are omitted because this repository has no .superman/deno-bootstrap directory; the deno binary pins are retained; approval text unchanged; its citations resolve in r3dlex/superman): gate1-preparation.md#4 (Gate 1 PR #1 merge 209963d, ADR 0009; upstream v0.77.0 linux-x64 and darwin-arm64 archive digests verified against trivy_0.77.0_checksums.txt 2026-12-13 (tool pins update))",
+    "approval": "Recorded from the r3dlex/ai-tool-workspace adaptation of r3dlex/superman .superman/ci/tool-assets.json at commit c326803 (URLs and digests unchanged; the denort section and the deno-bootstrap config/capability/env/declaration digests array are omitted because this repository has no .superman/deno-bootstrap directory; the deno binary pins are retained; upstream approval citations unchanged; they resolve in r3dlex/superman): gate1-preparation.md#4 (Gate 1 PR #1 merge 209963d, ADR 0009; upstream v0.77.0 linux-x64 and darwin-arm64 archive digests verified against trivy_0.77.0_checksums.txt 2026-12-13 (tool pins update))",
     "linux-x64": {
       "url": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz",
       "sha256": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
