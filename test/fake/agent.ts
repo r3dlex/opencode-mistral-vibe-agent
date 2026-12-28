@@ -1082,7 +1082,7 @@ function configOptions(): unknown[] {
 }
 
 /** A prompt that is cancelled either answers cancelled or is only ended by a kill. */
-async function runSteps(steps: ReadonlyArray<Step>, sessionId: string, promptId: number | undefined): Promise<string> {
+async function runSteps(steps: ReadonlyArray<Step>, sessionId: string, promptId: number | undefined): Promise<string | null> {
   for (const step of steps) {
     if (cancelled && script.onCancel !== "hang") return "cancelled"
     if (step.armStale !== undefined) {
@@ -1352,7 +1352,7 @@ async function runSteps(steps: ReadonlyArray<Step>, sessionId: string, promptId:
         await new Promise((resolve) => setTimeout(resolve, 200))
       }
       send(step.failData === undefined ? { id: promptId, error } : { id: promptId, error: { ...error, data: step.failData } })
-      continue
+      return null
     }
     if (step.permissions) {
       await Promise.all(step.permissions.map((permission) => ask(permission, sessionId)))
@@ -1878,7 +1878,9 @@ async function handle(line: string): Promise<void> {
       // The reply ends the turn: a cancel that arrives after it has nothing to interrupt.
       promptServing = false
       turnActive = false
-      send({ id, result: { stopReason, ...(usage === undefined ? undefined : { usage }) } })
+      if (stopReason !== null) {
+        send({ id, result: { stopReason, ...(usage === undefined ? undefined : { usage }) } })
+      }
       // Vibe does not wait for its last `usage_update` to reach the client, so the
       // one a turn ends on can follow the reply that turn already answered with.
       const late = script.lateUsage?.[turn]

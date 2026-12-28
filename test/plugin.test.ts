@@ -266,6 +266,14 @@ describe("the registered model", () => {
     expect(unknown.limit.context).toBe(defaults.limit.context)
   })
 
+  test("an unestablished input limit is omitted rather than copied from context", () => {
+    const known = modelInfo({ ...catalog, context: 1_048_576 })
+    expect("input" in known.limit).toBe(false)
+
+    const unknown = modelInfo(catalog)
+    expect("input" in unknown.limit).toBe(false)
+  })
+
   test("the output cap is the one OpenCode's own catalogue states, and the default otherwise", () => {
     // Vibe publishes no output cap (§3.7). The figure models.dev states for the same model
     // is the only one there is, so it is published where it exists, and a model it states
@@ -329,7 +337,7 @@ describe("the published provider", () => {
   ]
 
   /** An editor that answers one provider record and records what the transform adds. */
-  function fakeEditor(models: Map<string, { limit: { output: number } }> | undefined) {
+  function fakeEditor<M extends { limit: { output: number } }>(models: Map<string, M> | undefined) {
     const added: Array<readonly Model.Info[]> = []
     const editor: ProviderCatalog = {
       get: (providerID) => (providerID === "mistral" && models !== undefined ? { models } : undefined),
@@ -367,6 +375,86 @@ describe("the published provider", () => {
     // The flagship is published by models.dev under Vibe's alias for it.
     expect(added[0]![0]!.limit.output).toBe(262_144)
   })
+
+  const oneAlias = { aliases: (id: string) => (id === "mistral-large-4-0" ? ["mistral-large-4"] : []) }
+  const twoAliases = {
+    aliases: (id: string) => (id === "mistral-large-4-0" ? ["mistral-large-4", "mistral-large-4-alt"] : []),
+  }
+  const mirrorCases: Array<{
+    name: string
+    models: Map<string, { limit: { output: number; input?: number } }> | undefined
+    aliases: { aliases: (id: string) => string[] }
+    catalog: CatalogModel[]
+    output?: number
+    context?: number
+  }> = [
+    {
+      name: "exact id",
+      models: new Map([["mistral-large-4-0", { limit: { output: 262_144, input: 131_072 } }]]),
+      aliases: oneAlias,
+      catalog,
+      output: 262_144,
+    },
+    {
+      name: "single-claim alias",
+      models: new Map([["mistral-large-4", { limit: { output: 262_144, input: 131_072 } }]]),
+      aliases: oneAlias,
+      catalog,
+      output: 262_144,
+    },
+    {
+      name: "exact and alias conflict",
+      models: new Map([
+        ["mistral-large-4-0", { limit: { output: 262_144, input: 131_072 } }],
+        ["mistral-large-4", { limit: { output: 131_072, input: 65_536 } }],
+      ]),
+      aliases: oneAlias,
+      catalog,
+      output: 262_144,
+    },
+    {
+      name: "unusable input",
+      models: new Map([["mistral-large-4-0", { limit: { output: 262_144, input: 0 } }]]),
+      aliases: oneAlias,
+      catalog,
+      output: 262_144,
+    },
+    {
+      name: "alias-ambiguous input",
+      models: new Map([
+        ["mistral-large-4", { limit: { output: 262_144, input: 131_072 } }],
+        ["mistral-large-4-alt", { limit: { output: 262_144, input: 65_536 } }],
+      ]),
+      aliases: twoAliases,
+      catalog,
+      output: 262_144,
+    },
+    { name: "absent provider data", models: undefined, aliases: oneAlias, catalog },
+    { name: "empty mirror and host default", models: new Map(), aliases: oneAlias, catalog },
+    {
+      name: "context and output stay independent",
+      models: new Map([["mistral-large-4-0", { limit: { output: 262_144, input: 131_072 } }]]),
+      aliases: oneAlias,
+      catalog: [
+        { id: "mistral-large-4-0", name: "Mistral Large 4", thinking: [], context: 1_048_576 },
+        { id: "voxtral-small-latest", name: "Voxtral Small", thinking: [] },
+      ],
+      output: 262_144,
+      context: 1_048_576,
+    },
+  ]
+  test.each(mirrorCases.map((entry) => [entry.name, entry] as const))(
+    "no mirror state publishes an input figure: %s",
+    (_name, { models, aliases: modelAliases, catalog: caseCatalog, output, context }) => {
+      const { editor, added } = fakeEditor(models)
+      publishProvider(editor, { catalog: caseCatalog, image: false, aliases: modelAliases, warn: () => {} })
+      const published = added.flat()
+      expect(published).toHaveLength(caseCatalog.length)
+      for (const model of published) expect("input" in model.limit).toBe(false)
+      if (output !== undefined) expect(published.map((model) => model.limit.output)).toContain(output)
+      if (context !== undefined) expect(published.map((model) => model.limit.context)).toContain(context)
+    },
+  )
 
   test("a host with no mistral provider publishes the host's own default", () => {
     const { editor, added } = fakeEditor(undefined)

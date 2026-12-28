@@ -182,7 +182,7 @@ running.
   back, so a blind overwrite cannot erase the other process's marker; a marker take-back and the invalidation
   of a failed write leave a moved or unreadable row standing. The check and the write are still two operations, so a
   row that moves inside that window can still be overwritten: closing it needs a conditional write or an interprocess
-  lock, both outside the migration freeze (§6).
+  lock, both requiring a spec-flow contract decision (§6).
 - A read that fails keeps what this process holds; the marker write is the fail-closed point, refusing the turn
   rather than writing blind over a row it could not read.
 - A compaction of a moved session restarts the Vibe session from the summary on the next turn.
@@ -494,9 +494,15 @@ reported, because OpenCode has one `tokens` object per message.
   `thinking` (§3.12), then the strongest one the model advertises. `null` publishes none, and Vibe's current level
   stays. A setting that names an unknown model or level is reported once, and the strongest level is used. An explicitly
   chosen variant wins over all of these.
-- The context window is `max_context_length` in Vibe's `model_catalog_cache.json`, because ACP publishes none. The
-  output cap comes from OpenCode's models.dev data for `mistral`. Both match the exact id first, then an alias that
-  names one model. Anything missing, malformed or ambiguous leaves OpenCode's default.
+- The context window is `max_context_length` in Vibe's `model_catalog_cache.json`, because ACP publishes none. Model
+  info publishes `limit.context` from that figure and `limit.output` from OpenCode's models.dev data for `mistral`.
+  It does not publish `limit.input` from `max_context_length` or the host default: neither is an independent input
+  measurement. The fail-closed contract permits `limit.input` only when the models.dev mirror explicitly states a
+  usable positive integer for the exact model id or a single unambiguous claim alias; conflict, unusable,
+  alias-ambiguous, or absent data omits the field. The current implementation omits it rather than copying context,
+  inferring `context - output`, or substituting the host default, leaving OpenCode's min(input, context) window
+  unchanged. Context and output still match the exact id first, then an alias that names one model. Anything missing,
+  malformed or ambiguous leaves OpenCode's default.
 
 #### Discovery
 
@@ -1013,20 +1019,21 @@ Both modes:
 - A session whose last delivery cannot be proven stays refused, to avoid running a message twice (§3.1).
 - Discovery restores the model it captured before inspecting levels, and that restore can still overwrite a newer
   choice another process made meanwhile: ACP offers no conditional write and no read of the durable value, so closing
-  it needs a contract change or an interprocess lock, both outside the migration freeze (§3.7).
+  it needs a contract change or an interprocess lock, both requiring a spec-flow contract decision (§3.7).
 - The marker write's moved-row check and its write are two operations, so a row that moves inside that window
   can still be overwritten (§3.1).
 - The acknowledgement and the settle of a taken turn write the delivered count without a moved-row check and are
   left unchanged: after Vibe accepted the prompt, skipping the write leaves the accepted delivery unrecorded, and
   the marker that would let a restart prove it may already be a foreign row's, while writing blind can erase
   a foreign row's marker. Choosing between the two needs a conditional write or an interprocess lock, both
-  outside the migration freeze (§3.1).
+  requiring a spec-flow contract decision (§3.1).
 - A lineage restart removes the stored row without a moved-row check (§3.1).
 - A model Vibe's catalogue does not describe keeps OpenCode's 200,000-token default window (§3.7).
 - Project-level `session.compaction.buffer` had no effect in either of two live workspaces because the key path is
   wrong: OpenCode V2 reads top-level `compaction.buffer`. Automatic compaction also depends on the model's published
   limits and on Vibe's own `auto_compact_threshold` (catalogue default 400,000 on 1M-window models) compacting before
-  OpenCode's ceiling when the configured buffer leaves a higher ceiling (§3.3, §3.7).
+  OpenCode's ceiling when the configured buffer leaves a higher ceiling (§3.3, §3.7). Key path and trigger mechanics
+  are recorded in `.scratch/opencode-vibe-agent-rust/research/auto-compaction-threshold-race.md` (findings 1-2).
 - Skills OpenCode describes and skills Vibe discovers can both be listed to the model in `"vibe"` mode.
 - Deliberate stops (`end_turn`, `cancelled`, `refusal`, `max_turn_requests`) finish with `stop`, and `max_tokens` with
   `length`. OpenCode would show `other` as a provider failure.
@@ -1053,7 +1060,7 @@ Not verified in a live run: the desktop app's notices (§3.10).
 
 ## 7. Zero-trust seams and enforcement
 
-Migration freeze is active under docs/adr/0005-migration-freeze.md; docs/SEAMS.md is the canonical identity and existing-seam registry. This section appended the zero-trust review without renumbering the contracts above. A trust seam is a point where data or capability crosses between modules or principals with different trust. Origin alone never makes input authoritative.
+The migration freeze was lifted under docs/adr/0009-migration-freeze-lift.md; docs/SEAMS.md remains the canonical identity and existing-seam registry, and implementation movement still requires red-before/green-after evidence and exact-head review. This section appended the zero-trust review without renumbering the contracts above. A trust seam is a point where data or capability crosses between modules or principals with different trust. Origin alone never makes input authoritative.
 
 | Seam | Hostile peer assumed | Required evidence |
 | --- | --- | --- |

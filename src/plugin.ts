@@ -1720,7 +1720,10 @@ export function modelInfo(
     // Vibe publishes no output cap either, so this is the one OpenCode's own models.dev
     // catalogue states for the same model (`outputLimits`), and the host's default stands
     // where it states none: a zero would read as "no output at all".
-    limit: { context: model.context ?? defaults.limit.context, output: output ?? defaults.limit.output },
+    limit: {
+      context: model.context ?? defaults.limit.context,
+      output: output ?? defaults.limit.output,
+    },
     variants: model.thinking.map((level) => ({
       id: Model.VariantID.make(level),
       settings: { thinking: level },
