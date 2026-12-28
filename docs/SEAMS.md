@@ -39,11 +39,11 @@ The TUI `Vibe ≈ $x` footer meters the Vibe runtime allowance, not the Mistral 
 | Release artifacts | Existing package allowlist, pack-once tarball and release-artifact.json digest | scripts/verify-package-contents.mjs, verify-release-artifact.mjs and packed smoke | Native binaries need their own allowlist and digest before shipping |
 | Future Rust sidecar | FROZEN: no production interface exists yet | No implementation evidence exists | Design, authenticate, version and golden-test this seam before any code moves |
 
-## Freeze rules
+## Seam change rules
 
-Allowed now: final ID changes, documentation, security fixes, bug fixes that preserve these contracts, and new red/green tests at the existing seams.
+Allowed now: documentation, security fixes, bug fixes that preserve these contracts, new red/green tests at the existing seams, and implementation movement explicitly permitted by docs/adr/0009-migration-freeze-lift.md under the evidence and review rules below.
 
-Forbidden until the freeze is explicitly lifted in the spec: moving implementation into Rust, deleting or bypassing TS modules, introducing a production sidecar, changing wire/storage/settings formats, or publishing a native artifact.
+Implementation movement into Rust, production sidecars, contract changes, module deletion and native publishing may proceed only behind the contracts registered above, with red-before/green-after evidence at the existing public seams and exact-head review before merge. Rust-moved features do not merge until ticket 07's exact-head review; native artifacts still need their own allowlist and digest.
 
 ## Exit criteria
 

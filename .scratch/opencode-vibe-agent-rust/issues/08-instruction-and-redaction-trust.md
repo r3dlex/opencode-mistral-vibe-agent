@@ -58,7 +58,7 @@ Green-after: test/fake/agent.ts extended to send `mode: "url"` with the required
 - `bun run lint`: no new warnings in modified files (remaining warnings in src/redact.ts are pre-existing: no-control-regex on CONTROL, no-unknown-parameters and no-runtime-typeof on sanitize)
 - The worker run saw test/sessions.test.ts timeouts (3 fail, 3 errors); they did not reproduce in the parent integrated run below.
 - Parent independent focused run across instructions/redaction/elicitation/acceptance identity: 68 pass, 0 fail.
-- Parent integrated `bun run check`: 1228 pass, 28 skip, 0 fail across 1256 tests in 49 files; strict Archgate 7/7. Ticket status and acceptance boxes remain unchanged because there is no merged PR and the freeze-exit Windows/live observations remain open.
+- Parent integrated `bun run check`: 1228 pass, 28 skip, 0 fail across 1256 tests in 49 files; strict Archgate 7/7. PR #3 later merged at 70d97df after green Ubuntu and Windows Verify legs; Status and acceptance boxes are reconciled in this spec PR. Live OpenCode/Vibe rigs remain unrun and are not claimed.
 
 ### Resolution evidence
 

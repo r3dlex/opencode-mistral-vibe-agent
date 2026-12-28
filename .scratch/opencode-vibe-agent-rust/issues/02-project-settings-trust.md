@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** behavior
 
@@ -10,8 +10,8 @@ F1 and F5 from the zero-trust review are reproduced at the settings/public activ
 
 ## Acceptance criteria
 
-- [ ] Red tests fail on the current tree and pass after the fix; settings and activation suites pass on both platforms.
-- [ ] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
+- [x] Red tests fail on the current tree and pass after the fix; settings and activation suites pass on both platforms.
+- [x] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
 ## Evidence (2026-12-27, ticket-02 implementation agent; macOS leg only)
 
 Public seams: resolveOptions / configDirectory / settingsPath (test/settings.test.ts), plugin activation
@@ -80,4 +80,4 @@ Red/green evidence: the new test/acceptance-rig-identity.test.ts failed 2 of 3 t
 
 ## Remaining verification
 
-The parent integrated `bun run check` now passes at 1228 pass, 28 skip, 0 fail across 1256 tests in 49 files, with strict Archgate 7/7. The Windows leg and live OpenCode/Vibe rigs remain unrun. Ticket status and the acceptance checkboxes remain unchanged: there is no merged PR, and live rig behavior is still unverified.
+PR #3 merged the implementation at 70d97df after green Ubuntu and Windows Verify legs on fecf10a. The Windows log names test/activation.test.ts and test/settings.test.ts and reports 1248 pass / 0 fail, so the platform acceptance criterion is met. Live OpenCode/Vibe rig behavior remains unverified and is recorded as residual verification debt, not claimed by this ticket.

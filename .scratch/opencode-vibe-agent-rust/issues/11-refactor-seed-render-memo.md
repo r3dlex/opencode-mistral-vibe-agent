@@ -16,7 +16,7 @@ src/model/prompt.ts `transcript()` (~line 397) renders the full visible conversa
 
 ## Work log (2026-12-27)
 
-Analysis only: no source or test file changed and nothing committed. Status set to blocked — the ticket as written cannot be implemented under the active freeze (docs/adr/0005-migration-freeze.md) because the requested memoization conflicts with the laziness contract pinned by an existing public test. The acceptance criteria above are unchanged; the conflict with them is the finding.
+Analysis only: no source or test file changed and nothing committed. Status remains blocked — the requested memoization conflicts with the laziness contract pinned by an existing public test. docs/adr/0009-migration-freeze-lift.md lifted the freeze but did not resolve that contract conflict; a spec-flow decision among the options below is still required. The acceptance criteria above are unchanged; the conflict with them is the finding.
 
 ### Why cross-request hits need content-derived keys
 

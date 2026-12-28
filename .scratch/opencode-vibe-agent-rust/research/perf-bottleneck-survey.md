@@ -1,9 +1,11 @@
 # Performance bottleneck survey (research)
 
 Status: read-only survey, 2026-12-27, by an explore subagent on vibe-agent/mistral-5-0-nano.
-No files changed. Paths are relative to the repository root. The migration freeze
-(docs/adr/0005-migration-freeze.md, docs/SEAMS.md) is active; only internal,
-behavior-preserving optimizations are candidates.
+No files changed. Paths are relative to the repository root. At survey time the
+migration freeze (docs/adr/0005-migration-freeze.md, docs/SEAMS.md) was active;
+only internal, behavior-preserving optimizations were candidates. Current status:
+docs/adr/0009-migration-freeze-lift.md lifted the freeze; contract-bound items
+still require spec-flow decisions and exact-head review.
 
 ## Ranked candidates
 
@@ -17,9 +19,9 @@ behavior-preserving optimizations are candidates.
    declared in session/new and session/load (src/acp/client.ts:495-506,
    src/acp/sessions.ts:4683,4909-4910); src/bridge.mjs:75-85 holds the list 2 s
    (HOLD_MS=2000), serialized per connection (src/acp/bridge.ts:387). The respawn and
-   nonce are documented contract (ARCH §4.6) and must not change under the freeze; the
-   safe internal part is answering tools/list immediately from a precomputed
-   per-session list.
+   nonce are documented contract (ARCH §4.6) and were contract-bound at survey time;
+   changes still require a spec-flow decision. The safe internal part is answering
+   tools/list immediately from a precomputed per-session list.
 3. Discovery refresh cost. src/catalog.ts:233 initialize handshake, :243 catalogue
    load, :252-260 one setConfigOption per model lacking inline levels, :283 restore;
    single-flighted (src/plugin.ts:823) with a 6 h cache (plugin.ts:132), but each
@@ -56,10 +58,10 @@ behavior-preserving optimizations are candidates.
 - Log rotation itself is rare (1 MiB cap); the per-line sync append is the cost, not
   rotation. Notice dedupe already remembers the last 256 ids (ARCH §3.11).
 
-## Freeze summary
+## Survey-time freeze summary
 
 Safe internal optimizations: #1 async log flush, #2 immediate tools/list from a
 precomputed list, #3 in-process discovery memo, #6 seed render memo, #7 write
-coalescing. Contract-bound, do not change under the freeze: bridge respawn and nonce
+coalescing. Contract-bound at survey time and still requiring a spec-flow decision: bridge respawn and nonce
 per open, per-model setConfigOption during discovery, session/load replay, idle
 retirement timing, inflight-marker write timing.

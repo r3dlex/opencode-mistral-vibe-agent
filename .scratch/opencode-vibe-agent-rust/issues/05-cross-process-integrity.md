@@ -30,20 +30,20 @@ Implemented as contract-preserving security fixes: no wire frame, storage row sh
 
 Red: three fixtures in `test/shared-store.test.ts` whose store's `get` fails — the marker write, the marker take-back and the settle — 3 fail / 14 pass. Green: 17 pass / 0 fail in that file; `test/sessions.test.ts` 190 pass / 3 skip / 0 fail alone, and 303 pass / 3 skip / 0 fail together with cross-process, allowance, client-error and fork-rewind (306 tests; those four alone 113 pass / 0 fail). The genuine two-process exactly-once test and ticket 04's no-cache account gate are unchanged and green.
 
-`acknowledge()` and the taken-path `persist()` were assessed and left unchanged (reason under Remaining limits); the check/write TOCTOU, the discovery/model-config restore and the notice-less fork race remain freeze blockers.
+`acknowledge()` and the taken-path `persist()` were assessed and left unchanged (reason under Remaining limits); the check/write TOCTOU, the discovery/model-config restore and the notice-less fork race remain spec-flow contract decisions.
 
-### Freeze blocker — left unimplemented
+### Spec-flow contract decision — left unimplemented
 
-**Discovery/model-config restoration cannot overwrite a newer model choice.** `src/catalog.ts` restores the captured model blindly in `finally`, and `src/acp/client.ts` `setConfigOption` re-sends a failed save blindly. Closing it needs a compare-before-write on the durable config, and every channel is outside the freeze: ACP offers only the unconditional `session/set_config_option` write and no read of the durable value (a session that wrote the model field itself never sees a foreign pick); the host storage has no conditional write (§3.1); a lock file or helper daemon is a forbidden sidecar (docs/adr/0005); parsing the user's config.toml would add a new file-format dependency. Reproduction not committed as a red test, to keep the tree green: two discoveries against one Vibe home, or discovery concurrent with a user pick in another process — the later restore overwrites the newer choice. Recorded in `docs/ARCHITECTURE.md` §6.
+**Discovery/model-config restoration cannot overwrite a newer model choice.** `src/catalog.ts` restores the captured model blindly in `finally`, and `src/acp/client.ts` `setConfigOption` re-sends a failed save blindly. Closing it needs a compare-before-write on the durable config, and every channel needs a spec-flow contract decision: ACP offers only the unconditional `session/set_config_option` write and no read of the durable value (a session that wrote the model field itself never sees a foreign pick); the host storage has no conditional write (§3.1); a lock file or helper daemon would be a production sidecar requiring explicit spec-flow approval (docs/adr/0005, docs/adr/0009); parsing the user's config.toml would add a new file-format dependency. Reproduction not committed as a red test, to keep the tree green: two discoveries against one Vibe home, or discovery concurrent with a user pick in another process — the later restore overwrites the newer choice. Recorded in `docs/ARCHITECTURE.md` §6.
 
 ### Remaining limits
 
-- The marker moved-row check and its write are two operations; a row moving inside that window can still be overwritten (needs a conditional write or lock — freeze blocker, ARCHITECTURE §3.1/§6).
-- `acknowledge()` and the taken-path `persist()` still write without a moved-row check, deliberately: after Vibe accepted the prompt, skipping the write leaves the accepted delivery unrecorded, and the marker that would let a restart prove it may already be a foreign row's, while writing blind can erase a foreign row's marker; choosing needs a conditional write or lock (freeze blocker).
+- The marker moved-row check and its write are two operations; a row moving inside that window can still be overwritten (needs a conditional write or lock — spec-flow contract decision, ARCHITECTURE §3.1/§6).
+- `acknowledge()` and the taken-path `persist()` still write without a moved-row check, deliberately: after Vibe accepted the prompt, skipping the write leaves the accepted delivery unrecorded, and the marker that would let a restart prove it may already be a foreign row's, while writing blind can erase a foreign row's marker; choosing needs a conditional write or lock (spec-flow contract decision).
 - A lineage restart (`restart()`) removes the stored row without a moved-row check; guarding it would change the fork/undo/reopen flows and needs the same conditional write, so it is left unchanged (ARCHITECTURE §6).
 - A fork child's first request without the `<fork-notice>` keeps the old late-event race (needs host cooperation).
 - `test/lib/file-store.ts` carries two lint warnings (`no-unknown-returns`, `no-unknown-parameters`) mandated by the frozen `SessionStore` signatures — the same classes as `MemoryStorage` in `test/lib/harness.ts`.
-- Windows legs and live acceptance rigs remain unrun. The parent integrated full suite passes; the corrected isolated dual-plugin observation passed all 14 checks and is recorded in ticket 01.
+- PR #3's Ubuntu and Windows Verify legs are green; live acceptance rigs remain unrun. The parent integrated full suite passes; the corrected isolated dual-plugin observation passed all 14 checks and is recorded in ticket 01.
 
 ### Verification (this slice)
 

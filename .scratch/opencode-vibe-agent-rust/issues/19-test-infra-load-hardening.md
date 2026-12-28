@@ -19,8 +19,8 @@ Environment drift noted: local Bun 1.4.5 vs repo-pinned 1.3.14 (package.json); s
 - [ ] disposeAbandoned (test/lib/harness.ts:173-179) bounded so a hanging dispose cannot stall the runner; consider a per-file running() === 0 guard at file start (src/runtime/process.ts:614).
 - [ ] A stress leg that reruns the 3-file batch under induced CPU load to reproduce the flake deterministically, capturing the waitFor stack line to identify which wait threw.
 - [ ] The "Got response to unknown request 10" late-response symptom in test/sessions.test.ts investigated and either fixed at its seam or pinned with an explicit expected-behavior test.
-- [ ] Stress evidence rerun on the pinned Bun 1.3.14; all changes contract-preserving test infrastructure (freeze-compatible); any src semantic change goes through the spec flow.
-- [ ] Lands via a claimed ticket worktree; red/green evidence; full gate green; no gate skipped.
+- [ ] Stress evidence rerun on the pinned Bun 1.3.14; all changes contract-preserving test infrastructure; any src semantic change goes through the spec flow.
+- [ ] Lands via a claimed ticket worktree on ticket/opencode-vibe-agent-rust-19; red/green evidence; full gate green; no gate skipped.
 
 ## Work log
 

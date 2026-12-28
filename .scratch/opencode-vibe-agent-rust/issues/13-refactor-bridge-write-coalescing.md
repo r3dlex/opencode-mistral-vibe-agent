@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** blocked — the premise does not hold at the location the ticket names (accept() serializes a fresh per-hello list built at src/acp/sessions.ts:5585/:5643-5645, so no bridge.ts-local cache can hit); the only correct realization (memoizing advertised() per session) changes wire bytes across reopen flows because its inputs are mutable between hellos (src/acp/sessions.ts:2490, :5596, :7083); and any write coalescing that defers a frame changes what bytes hit the socket when a synchronous destroy follows (src/acp/bridge.ts:433-435, :464-466) — a contract change under docs/adr/0005-migration-freeze.md:13 and docs/SEAMS.md:34,:44-46.
+**Status:** blocked — the premise does not hold at the location the ticket names (accept() serializes a fresh per-hello list built at src/acp/sessions.ts:5585/:5643-5645, so no bridge.ts-local cache can hit); the only correct realization (memoizing advertised() per session) changes wire bytes across reopen flows because its inputs are mutable between hellos (src/acp/sessions.ts:2490, :5596, :7083); and any write coalescing that defers a frame changes what bytes hit the socket when a synchronous destroy follows (src/acp/bridge.ts:433-435, :464-466) — a contract change requiring a spec-flow decision under docs/adr/0009-migration-freeze-lift.md and docs/SEAMS.md:34,:44-46.
 
 **Kind:** refactor
 
@@ -16,7 +16,7 @@ src/acp/bridge.ts `accept()` serializes every frame with `JSON.stringify` and ca
 
 ## Work log (2026-12-27)
 
-Analysis only: no source or test file changed and nothing committed. Status set to blocked — the ticket as written cannot be implemented under the active freeze (docs/adr/0005-migration-freeze.md) because both requested changes conflict with the pinned plugin-to-bridge pipe contract (docs/SEAMS.md:34). The acceptance criteria above are unchanged; the conflict with them is the finding.
+Analysis only: no source or test file changed and nothing committed. Status remains blocked — both requested changes conflict with the pinned plugin-to-bridge pipe contract (docs/SEAMS.md:34). docs/adr/0009-migration-freeze-lift.md lifted the freeze but did not resolve that contract conflict; a spec-flow decision among the options below is still required. The acceptance criteria above are unchanged; the conflict with them is the finding.
 
 ### The premise does not hold at the location the ticket names
 
@@ -29,7 +29,7 @@ Analysis only: no source or test file changed and nothing committed. Status set 
   - `this.tools.set(input.sessionID, input.tools)` runs on every request (src/acp/sessions.ts:2488-2491, "What the host offered this request; the bridge advertises the same set"), so the host can pass a different set before the next hello; the current code advertises the new set (docs/ARCHITECTURE.md:751, "the tools OpenCode passed in that request"), a session-keyed memo serves the old one.
   - `entry.forms` is cleared at child retirement (src/acp/sessions.ts:7083, "The surface belonged to that child's handshake; the next one decides again") and re-decided at the next spawn (:4498); `advertised()` reads it at :5596 to drop `question`, so a memo freezes the first hello's decision.
 - Two hellos for one sessionID are a real flow: retirement deletes the hello record so "the next turn waits for a hello of its own" (src/acp/sessions.ts:7072-7075), and the reopen spawns a fresh bridge.mjs (fresh nonce per declaration, src/acp/bridge.ts:323-337) → new connection → new hello. docs/ARCHITECTURE.md:762-763 fixes the list per Vibe session open, and a reopen is a new open; the current code re-reads at each hello, a sessionID-keyed memo does not.
-- Where the inputs changed between hellos, the memo sends different bytes than the current code on the plugin-to-bridge pipe — a wire behavior change on a seam whose freeze rule is "Security hardening must preserve or explicitly version the protocol" (docs/SEAMS.md:34). Under docs/adr/0005-migration-freeze.md:13 and docs/SEAMS.md:44-46 that is a contract change, forbidden while the freeze is active.
+- Where the inputs changed between hellos, the memo sends different bytes than the current code on the plugin-to-bridge pipe — a wire behavior change on a seam whose freeze rule is "Security hardening must preserve or explicitly version the protocol" (docs/SEAMS.md:34). Under docs/SEAMS.md:34,:44-46 that is a contract change requiring an explicit spec-flow decision; docs/adr/0009-migration-freeze-lift.md lifted the freeze but did not approve this design.
 
 ### Write coalescing changes what bytes hit the socket in destroy-adjacent flows
 
@@ -40,7 +40,7 @@ Analysis only: no source or test file changed and nothing committed. Status set 
 ### The demanded red/green assertion is unobservable at the named seams
 
 - The ticket requires any new coalescing assertion to be red before and green after at test/bridge-auth.test.ts and test/host-tools.test.ts. Those seams deliver a byte stream over a real socket (host-tools additionally spawns the real bridge.mjs); write batching and serialization counts are not deterministically observable there. Asserting them means intercepting `socket.write` or `JSON.stringify` — mocking, which WORKFLOW.md:21 and AGENTS.md:111 forbid ("do not mock modules").
-- So a byte-preserving coalescing change cannot produce the required red-before evidence at the existing seams, and a change that can produce red-before evidence there (frames dropped on destroy) is a contract change. The acceptance criteria are unsatisfiable as written under the freeze.
+- So a byte-preserving coalescing change cannot produce the required red-before evidence at the existing seams, and a change that can produce red-before evidence there (frames dropped on destroy) is a contract change. The acceptance criteria are unsatisfiable as written without a spec-flow contract decision.
 
 ### Verified baseline (no changes made)
 
