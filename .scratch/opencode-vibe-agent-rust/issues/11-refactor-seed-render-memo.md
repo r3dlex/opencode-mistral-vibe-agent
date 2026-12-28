@@ -10,9 +10,9 @@ src/model/prompt.ts `transcript()` (~line 397) renders the full visible conversa
 
 ## Acceptance criteria
 
-- [ ] All existing public tests pass unchanged; a refactor ticket preserves the existing public tests and requires no behavior assertion (docs/agents/issue-tracker.md).
-- [ ] Cache keys are per-message content hashes, so a changed or newly delivered message invalidates only what changed.
-- [ ] `bun run typecheck`, `bun run test`, `bun run lint`, `bun run dup` and `bun run knip` pass.
+- [N/A] All existing public tests pass unchanged; a refactor ticket preserves the existing public tests and requires no behavior assertion (docs/agents/issue-tracker.md).
+- [N/A] Cache keys are per-message content hashes, so a changed or newly delivered message invalidates only what changed.
+- [N/A] `bun run typecheck`, `bun run test`, `bun run lint`, `bun run dup` and `bun run knip` pass.
 
 ## Work log (2026-12-27)
 

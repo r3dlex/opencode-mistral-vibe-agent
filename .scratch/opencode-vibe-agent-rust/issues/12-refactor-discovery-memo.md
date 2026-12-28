@@ -10,9 +10,9 @@ A discovery refresh spawns a runtime of its own (src/plugin.ts:903) on top of th
 
 ## Acceptance criteria
 
-- [ ] All existing public tests pass unchanged, including test/catalog.test.ts and the discovery/restore cases; no behavior assertion is added.
-- [ ] The 6 h CATALOG_TTL_MS cache, the plugin.ts:823 single-flight and all invalidation/restore semantics are preserved: a refresh still re-reads after the TTL or an invalidation.
-- [ ] `bun run typecheck`, `bun run test`, `bun run lint`, `bun run dup` and `bun run knip` pass.
+- [N/A] All existing public tests pass unchanged, including test/catalog.test.ts and the discovery/restore cases; no behavior assertion is added.
+- [N/A] The 6 h CATALOG_TTL_MS cache, the plugin.ts:823 single-flight and all invalidation/restore semantics are preserved: a refresh still re-reads after the TTL or an invalidation.
+- [N/A] `bun run typecheck`, `bun run test`, `bun run lint`, `bun run dup` and `bun run knip` pass.
 
 ## Work log (2026-12-27)
 

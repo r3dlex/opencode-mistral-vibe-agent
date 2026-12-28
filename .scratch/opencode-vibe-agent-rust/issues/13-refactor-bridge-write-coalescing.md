@@ -10,9 +10,9 @@ src/acp/bridge.ts `accept()` serializes every frame with `JSON.stringify` and ca
 
 ## Acceptance criteria
 
-- [ ] Red/green evidence at the existing bridge seams: test/bridge-auth.test.ts and test/host-tools.test.ts pass before and after, and any new coalescing assertion is red before the change and green after.
-- [ ] The wire format is unchanged for the same frame sequence: NDJSON frames with the `kind`/`tools`/`result`/`rpcId`/`ok`/`isError`/`content` shapes, the per-session HMAC binding, and the hello/tools/call/cancel/result frames of the plugin-to-bridge pipe seam (docs/SEAMS.md).
-- [ ] `bun run typecheck`, `bun run test`, `bun run lint`, `bun run dup` and `bun run knip` pass.
+- [N/A] Red/green evidence at the existing bridge seams: test/bridge-auth.test.ts and test/host-tools.test.ts pass before and after, and any new coalescing assertion is red before the change and green after.
+- [N/A] The wire format is unchanged for the same frame sequence: NDJSON frames with the `kind`/`tools`/`result`/`rpcId`/`ok`/`isError`/`content` shapes, the per-session HMAC binding, and the hello/tools/call/cancel/result frames of the plugin-to-bridge pipe seam (docs/SEAMS.md).
+- [N/A] `bun run typecheck`, `bun run test`, `bun run lint`, `bun run dup` and `bun run knip` pass.
 
 ## Work log (2026-12-27)
 
