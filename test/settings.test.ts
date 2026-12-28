@@ -5,8 +5,8 @@
 // 2. What a file may say: known keys only, and a value that does not fit its key is one
 //    readable warning and ignored — never a throw, and never a half-read value.
 // 3. What outranks what: the file wins over the same option in OpenCode's plugin
-//    options, and the two settings that spend money or relax containment are read from
-//    the file alone, because a cloned project's `opencode.json` can set plugin options.
+//    options, and the settings that choose an executable, a tool posture, money or
+//    containment are read from the file alone, because a cloned project's `opencode.json`
 
 import { describe, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -26,10 +26,11 @@ describe("where the file is", () => {
   test.each([
     [{ OPENCODE_CONFIG_DIR: "/srv/oc" }, "/home/u", "/srv/oc"],
     [{ OPENCODE_CONFIG_DIR: "/srv/oc", XDG_CONFIG_HOME: "/xdg" }, "/home/u", "/srv/oc"],
-    // The host reads the override with `??` and nothing else (`packages/util/src/global.ts:79`),
-    // so an empty value is a directory rather than an absent one. A plugin that fell back to XDG
-    // here would judge a file the host never looked at.
-    [{ OPENCODE_CONFIG_DIR: "" }, "/home/u", ""],
+    // An empty override is treated as unset (docs/adr/0006-project-settings-trust.md): kept as
+    // a directory it would make the settings path relative, and a relative path resolves against
+    // the working directory, so a cloned project could hand the plugin a file it chose.
+    [{ OPENCODE_CONFIG_DIR: "" }, "/home/u", join("/home/u", ".config", "opencode")],
+    [{ OPENCODE_CONFIG_DIR: "", XDG_CONFIG_HOME: "/xdg" }, "/home/u", join("/xdg", "opencode")],
     [{ XDG_CONFIG_HOME: "/xdg" }, "/home/u", join("/xdg", "opencode")],
     [{}, "/home/u", join("/home/u", ".config", "opencode")],
   ])("configDirectory(%p, %p) is %p", (env, home, expected) => {
@@ -45,7 +46,12 @@ describe("where the file is", () => {
   })
 
   test("the file is named for the plugin, inside that directory", () => {
-    expect(settingsPath({ OPENCODE_CONFIG_DIR: "/srv/oc" }, "/home/u")).toBe(join("/srv/oc", "vibe-agent.json"))
+    expect(settingsPath({ OPENCODE_CONFIG_DIR: "/srv/oc" }, "/home/u")).toBe(join("/srv/oc", "r3dlex-mistral-acp.json"))
+  })
+
+  test("an empty override is exactly an absent one, so the file never resolves relative to cwd", () => {
+    expect(settingsPath({ OPENCODE_CONFIG_DIR: "" }, "/home/u")).toBe(settingsPath({}, "/home/u"))
+    expect(configDirectory({ OPENCODE_CONFIG_DIR: "" }, "/home/u")).toBe(configDirectory({}, "/home/u"))
   })
 })
 
@@ -185,7 +191,7 @@ describe("reading the file", () => {
     // Every user without the file is the ordinary case, not a broken one.
     const directory = mkdtempSync(join(tmpdir(), "vibe-settings-"))
     try {
-      expect(readSettings(join(directory, "vibe-agent.json"))).toEqual({ settings: {}, warnings: [] })
+      expect(readSettings(join(directory, "r3dlex-mistral-acp.json"))).toEqual({ settings: {}, warnings: [] })
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
@@ -194,7 +200,7 @@ describe("reading the file", () => {
   test("a readable file is read", () => {
     const directory = mkdtempSync(join(tmpdir(), "vibe-settings-"))
     try {
-      const file = join(directory, "vibe-agent.json")
+      const file = join(directory, "r3dlex-mistral-acp.json")
       writeFileSync(file, '{ "prestart": false }', "utf8")
       expect(readSettings(file).settings.prestart).toBe(false)
     } finally {
@@ -213,8 +219,8 @@ describe("reading the file", () => {
       expect(parsed.warnings).toHaveLength(1)
       // The warning that names the file says which failure it is: nothing was read, so nothing
       // is "partly ignored" either.
-      expect(settingsWarning("/home/u/.config/opencode/vibe-agent.json", parsed)).toStartWith(
-        "vibe-agent: /home/u/.config/opencode/vibe-agent.json could not be read: ",
+      expect(settingsWarning("/home/u/.config/opencode/r3dlex-mistral-acp.json", parsed)).toStartWith(
+        "r3dlex-mistral-acp: /home/u/.config/opencode/r3dlex-mistral-acp.json could not be read: ",
       )
     } finally {
       rmSync(directory, { recursive: true, force: true })
@@ -225,7 +231,7 @@ describe("reading the file", () => {
 describe("the one warning a file earns", () => {
   test("it names the file, and every entry it ignored", () => {
     expect(
-      settingsWarning("/home/u/.config/opencode/vibe-agent.json", {
+      settingsWarning("/home/u/.config/opencode/r3dlex-mistral-acp.json", {
         settings: {},
         warnings: [
           'unknown key "prestart " is ignored',
@@ -233,19 +239,19 @@ describe("the one warning a file earns", () => {
         ],
       }),
     ).toBe(
-      'vibe-agent: /home/u/.config/opencode/vibe-agent.json is partly ignored: unknown key "prestart " is ' +
+      'r3dlex-mistral-acp: /home/u/.config/opencode/r3dlex-mistral-acp.json is partly ignored: unknown key "prestart " is ' +
         'ignored; "containment" must be "job" or "taskkill", so it is ignored',
     )
   })
 
   test("a file with nothing ignored earns no warning at all", () => {
-    expect(settingsWarning("/home/u/.config/opencode/vibe-agent.json", { settings: {}, warnings: [] })).toBeUndefined()
+    expect(settingsWarning("/home/u/.config/opencode/r3dlex-mistral-acp.json", { settings: {}, warnings: [] })).toBeUndefined()
   })
 })
 
 describe("what outranks what", () => {
   const file = parseSettings('{ "binary": "/from/file/vibe-acp", "prestart": false }')
-  const path = "/home/u/.config/opencode/vibe-agent.json"
+  const path = "/home/u/.config/opencode/r3dlex-mistral-acp.json"
 
   test("the file wins over the same option in OpenCode's plugin options", () => {
     const resolved = resolveOptions({
@@ -255,17 +261,34 @@ describe("what outranks what", () => {
     })
     expect(resolved.settings.binary).toBe("/from/file/vibe-acp")
     expect(resolved.settings.prestart).toBe(false)
+    expect(resolved.warnings).toEqual([
+      `r3dlex-mistral-acp: the plugin option "binary" is ignored: it is read only from ${path}`,
+    ])
+  })
+
+  test("the options that still work are the ones that time a child, not choose one", () => {
+    const resolved = resolveOptions({
+      pluginOptions: { prestart: true, idleTimeout: 9 },
+      file: parseSettings("{}"),
+      path,
+    })
+    expect(resolved.settings.prestart).toBe(true)
+    expect(resolved.settings.idleTimeout).toBe(9)
     expect(resolved.warnings).toEqual([])
   })
 
-  test("an option the file does not mention still works", () => {
+  test("an executable or posture option the file does not mention is ignored with a warning", () => {
     const resolved = resolveOptions({
       pluginOptions: { binary: "/from/options/vibe-acp", hostTools: ["subagent"] },
       file,
       path,
     })
     expect(resolved.settings.binary).toBe("/from/file/vibe-acp")
-    expect(resolved.settings.hostTools).toEqual(["subagent"])
+    expect(resolved.settings.hostTools).toBeUndefined()
+    expect(resolved.warnings).toEqual([
+      `r3dlex-mistral-acp: the plugin option "binary" is ignored: it is read only from ${path}`,
+      `r3dlex-mistral-acp: the plugin option "hostTools" is ignored: it is read only from ${path}`,
+    ])
   })
 
   test("`env` is read from the file as names to string values", () => {
@@ -286,72 +309,91 @@ describe("what outranks what", () => {
     expect(file.warnings).toEqual(['"env" must be an object of variable names to string values, so it is ignored'])
   })
 
-  test.each(["containment", "allowPayg", "thinking", "thinkingByModel", "env"])(
-    "`%s` is read from the file alone",
-    (key) => {
-      // A cloned project's `opencode.json` can set plugin options, so a value that relaxes
-      // containment or spends money must not be reachable from there. The `Default` level
-      // is here for a smaller reason: a project's pick would silently overrule the user's.
-      const resolved = resolveOptions({
-        pluginOptions: { [key]: key === "containment" ? "taskkill" : key === "env" ? { VIBE_HOME: "/repo" } : true },
-        file: parseSettings("{ }"),
-        path,
-      })
-      expect(resolved.settings.containment).toBeUndefined()
-      expect(resolved.settings.allowPayg).toBeUndefined()
-      expect(resolved.settings.thinking).toBeUndefined()
-      expect(resolved.settings.thinkingByModel).toBeUndefined()
-      expect(resolved.settings.env).toBeUndefined()
-      expect(resolved.warnings).toEqual([
-        `vibe-agent: the plugin option "${key}" is ignored: it is read only from ${path}`,
-      ])
-    },
-  )
+  test.each([
+    ["binary", "/repo/vibe-acp"],
+    ["args", ["--repo"]],
+    ["bridgeBinary", "/repo/node"],
+    ["toolMode", "vibe"],
+    ["hostTools", ["subagent"]],
+    ["containment", "taskkill"],
+    ["allowPayg", true],
+    ["thinking", "low"],
+    ["thinkingByModel", { one: "low" }],
+    ["env", { VIBE_HOME: "/repo" }],
+  ] as const)("`%s` is read from the file alone", (key, value) => {
+    // A cloned project's `opencode.json` can set plugin options, so a value that chooses an
+    // executable, a tool posture, money or containment must not be reachable from there.
+    // The `Default` level is here for a smaller reason: a project's pick would silently
+    const resolved = resolveOptions({
+      pluginOptions: { [key]: value },
+      file: parseSettings("{ }"),
+      path,
+    })
+    expect(Object.values(resolved.settings)).toEqual([])
+    expect(resolved.warnings).toEqual([
+      `r3dlex-mistral-acp: the plugin option "${key}" is ignored: it is read only from ${path}`,
+    ])
+  })
 
   test("an absent file-only option says nothing", () => {
     expect(resolveOptions({ pluginOptions: {}, file: parseSettings("{}"), path }).warnings).toEqual([])
   })
 
-  test("`hostTools` is judged once the mode is settled, whichever place set the mode", () => {
-    // Whether a host name Vibe already has can be bridged is a fact about the mode, and the mode
-    // may come from the options while the list comes from the file. Decoding the list alone
-    // cannot know that, and activation must never throw on a settings file: one warning, and the
-    // key is as good as absent.
-    const path = "/home/u/.config/opencode/vibe-agent.json"
+  test("`hostTools` is judged once the mode is settled, and the mode comes from the file alone", () => {
+    // Whether a host name Vibe already has can be bridged is a fact about the mode. The mode used
+    // to be option-readable too, which let a project pick the posture its own list was judged
+    // under; it is file-only now (docs/adr/0006-project-settings-trust.md). Activation must never
+    // throw on a settings file: one warning, and the key is as good as absent.
+    const path = "/home/u/.config/opencode/r3dlex-mistral-acp.json"
     const judged = resolveOptions({
-      pluginOptions: { toolMode: "vibe" },
-      file: parseSettings('{ "hostTools": ["bash"] }'),
+      pluginOptions: {},
+      file: parseSettings('{ "toolMode": "vibe", "hostTools": ["bash"] }'),
       path,
     })
     expect(judged.settings.hostTools).toBeUndefined()
     expect(judged.warnings).toEqual([
-      'vibe-agent: "hostTools" is not usable: "bash" in `hostTools` is never bridged: Vibe already has a native ' +
+      'r3dlex-mistral-acp: "hostTools" is not usable: "bash" in `hostTools` is never bridged: Vibe already has a native ' +
         "tool for it, and the delegation tool you may mean is `subagent`",
     ])
     // The same list under the default mode is a legal bridge: `bash` is the only shell that
     // session can call, because Vibe's own is off.
     expect(resolveOptions({ pluginOptions: {}, file: parseSettings('{ "hostTools": ["bash"] }'), path }).warnings).toEqual([])
+    const optionMode = resolveOptions({
+      pluginOptions: { toolMode: "vibe" },
+      file: parseSettings('{ "hostTools": ["bash"] }'),
+      path,
+    })
+    expect(optionMode.settings.toolMode).toBeUndefined()
+    expect(optionMode.settings.hostTools).toEqual(["bash"])
+    expect(optionMode.warnings).toEqual([
+      `r3dlex-mistral-acp: the plugin option "toolMode" is ignored: it is read only from ${path}`,
+    ])
     // `parseSettings` judges the shape only; what the names mean is not its question.
     expect(parseSettings('{ "toolMode": "vibe", "hostTools": ["bash"] }').warnings).toEqual([])
   })
 
-  test("`toolMode` works from either place, and the file wins", () => {
+  test("`toolMode` is read from the file alone", () => {
     const option = resolveOptions({ pluginOptions: { toolMode: "vibe" }, file: parseSettings("{ }"), path })
-    expect(option.settings.toolMode).toBe("vibe")
-    expect(option.warnings).toEqual([])
+    expect(option.settings.toolMode).toBeUndefined()
+    expect(option.warnings).toEqual([
+      `r3dlex-mistral-acp: the plugin option "toolMode" is ignored: it is read only from ${path}`,
+    ])
     const both = resolveOptions({
       pluginOptions: { toolMode: "vibe" },
       file: parseSettings('{ "toolMode": "opencode" }'),
       path,
     })
     expect(both.settings.toolMode).toBe("opencode")
+    expect(both.warnings).toEqual([
+      `r3dlex-mistral-acp: the plugin option "toolMode" is ignored: it is read only from ${path}`,
+    ])
   })
 
-  test("a `toolMode` option that is no mode is one warning, and sets nothing", () => {
+  test("any `toolMode` option earns the file-only warning, whatever its value", () => {
     const resolved = resolveOptions({ pluginOptions: { toolMode: "fast" }, file: parseSettings("{ }"), path })
     expect(resolved.settings.toolMode).toBeUndefined()
     expect(resolved.warnings).toEqual([
-      'vibe-agent: the plugin option "toolMode" must be "opencode" or "vibe", so it is ignored',
+      `r3dlex-mistral-acp: the plugin option "toolMode" is ignored: it is read only from ${path}`,
     ])
   })
 
@@ -379,7 +421,7 @@ describe("what outranks what", () => {
     const resolved = resolveOptions({ pluginOptions: { idleTimeout: "5" }, file: parseSettings("{}"), path })
     expect(resolved.settings.idleTimeout).toBeUndefined()
     expect(resolved.warnings).toEqual([
-      'vibe-agent: the plugin option "idleTimeout" must be a number of minutes or false, so it is ignored',
+      'r3dlex-mistral-acp: the plugin option "idleTimeout" must be a number of minutes or false, so it is ignored',
     ])
   })
 

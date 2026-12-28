@@ -12,7 +12,7 @@
 // gets a VIBE_HOME whose only provider points at a dead endpoint (127.0.0.1:9), so wake turns
 // fail fast locally. The steps that would need live inference are reported as manual legs.
 //
-//   target real  the SAME six checks against the real opencode-vibe-agent plugin build
+//   target real  the SAME six checks against the real opencode-r3dlex-mistral-acp plugin build
 //           (a worktree or any directory holding src/ + node_modules): the plugin is copied
 //           into the run directory (never built in place), loaded via the opencode.json
 //           `plugins` entry with hostTools:["subagent"] and bridgeBinary = the real node.exe,
@@ -280,7 +280,7 @@ async function stubCall({ node, bridge, mailbox, outDir, arguments: toolArgs, ti
   return result
 }
 
-// ---- target real: the real opencode-vibe-agent plugin -----------------------------------------
+// ---- target real: the real opencode-r3dlex-mistral-acp plugin -----------------------------------------
 
 const BUN_CANDIDATES = [
   "C:/Users/User/AppData/Roaming/npm/node_modules/bun/bin/bun.exe",
@@ -307,7 +307,7 @@ function activeModelOf(configFile) {
  */
 const FIXTURE_PLUGIN = `// Rig fixture (disposable research code, written by run-acceptance.mjs --target real):
 // a scripted provider for the subagent CHILD sessions only. The parent runs on the real
-// plugin (provider vibe-agent); the child's agent is pinned to this provider in
+// plugin (provider r3dlex-mistral-acp); the child's agent is pinned to this provider in
 // opencode.json so the scripted rounds complete without live inference.
 import fs from "node:fs"
 
@@ -426,8 +426,8 @@ function bridgePipes() {
   try {
     return fs
       .readdirSync("\\\\.\\pipe\\")
-      .filter((name) => name.startsWith("vibe-agent-bridge-"))
-      .map((name) => ({ name, token: name.slice("vibe-agent-bridge-".length) }))
+      .filter((name) => name.startsWith("r3dlex-mistral-acp-bridge-"))
+      .map((name) => ({ name, token: name.slice("r3dlex-mistral-acp-bridge-".length) }))
   } catch {
     return []
   }
@@ -444,7 +444,7 @@ function bridgePipes() {
 function pipeReOffer(round1Prompt, parentSessionId, timeoutMs = 20000) {
   return new Promise((resolve) => {
     const pipes = bridgePipes()
-    if (pipes.length === 0) return resolve({ attempted: true, connected: false, note: "no vibe-agent-bridge-* pipe exists (the plugin never activated its bridge)" })
+    if (pipes.length === 0) return resolve({ attempted: true, connected: false, note: "no r3dlex-mistral-acp-bridge-* pipe exists (the plugin never activated its bridge)" })
     const input = { agent: "general", description: "rig-real-r1", prompt: round1Prompt }
     let settled = false
     const finish = (value) => {
@@ -491,7 +491,7 @@ function pipeReOffer(round1Prompt, parentSessionId, timeoutMs = 20000) {
 }
 
 /**
- * A package that imports the plugin copy and tees `[vibe-agent]` notes into a file.
+ * A package that imports the plugin copy and tees `[r3dlex-mistral-acp]` notes into a file.
  *
  * `opencode serve` does not forward a plugin's console output to the server's stderr or to
  * opencode.log (measured on 2.4.3), so a run that only captured the server's streams lost
@@ -501,7 +501,7 @@ function pipeReOffer(round1Prompt, parentSessionId, timeoutMs = 20000) {
 function writePluginTap(tapDir, pluginEntry) {
   fs.mkdirSync(path.join(tapDir, "src"), { recursive: true })
   writeJson(path.join(tapDir, "package.json"), {
-    name: "vibe-agent-stderr-tap",
+    name: "r3dlex-mistral-acp-stderr-tap",
     private: true,
     type: "module",
     exports: { ".": "./src/wrapper.ts" },
@@ -530,7 +530,7 @@ function writePluginTap(tapDir, pluginEntry) {
   )
 }
 
-/** Parses `[vibe-agent] <event> {json}` diagnostics out of a log the tap wrote. */
+/** Parses `[r3dlex-mistral-acp] <event> {json}` diagnostics out of a log the tap wrote. */
 function parsePluginNotes(serveLogPath) {
   let text = ""
   try {
@@ -539,7 +539,7 @@ function parsePluginNotes(serveLogPath) {
     return []
   }
   const notes = []
-  for (const match of text.matchAll(/^\[vibe-agent\] (\S+) (\{.*\})\s*$/gm)) {
+  for (const match of text.matchAll(/^\[r3dlex-mistral-acp\] (\S+) (\{.*\})\s*$/gm)) {
     try {
       notes.push({ at: null, event: match[1], data: JSON.parse(match[2]) })
     } catch {
@@ -569,7 +569,7 @@ async function runRealTarget(args) {
   if (!realAcp && !fs.existsSync(bun)) throw new Error(`bun.exe not found (needed for the repo's fake ACP agent): ${BUN_CANDIDATES.join(", ")}`)
   if (!realAcp && !fs.existsSync(fakeAgent)) throw new Error(`fake ACP agent not found: ${fakeAgent}`)
   if (realAcp && !fs.existsSync(realAcp)) throw new Error(`vibe-acp binary not found: ${realAcp}`)
-  // The plugin option `args` only applies to the fake (the real vibe-acp takes none).
+  // The `args` setting only applies to the fake (the real vibe-acp takes none).
   const acpLabel = realAcp ? `vibe-acp(${probeVersion(realAcp)})` : "repo test fake (bun test/fake/agent.ts)"
   // slice 3: `--vibe-home real` swaps the dead-endpoint pin for the operator's own profile, so
   // the ACP `tools/call` arrives from a real Vibe turn instead of the scripted fake's.
@@ -584,7 +584,7 @@ async function runRealTarget(args) {
   const runDir = path.join(outRoot, `${args.label}-${ts()}`)
   rigDir = path.join(runDir, "rig")
   fs.mkdirSync(rigDir, { recursive: true })
-  // Where the tap wrapper sends the plugin's own `[vibe-agent]` notes; the server's streams
+  // Where the tap wrapper sends the plugin's own `[r3dlex-mistral-acp]` notes; the server's streams
   // do not carry them (see writePluginTap).
   const pluginLogPath = path.join(rigDir, "plugin-stderr.log")
   fs.writeFileSync(pluginLogPath, "")
@@ -637,7 +637,7 @@ async function runRealTarget(args) {
       if (fs.existsSync(from)) fs.copyFileSync(from, path.join(fakeDir, name))
     }
   }
-  // The plugin's `binary` + `args` options: the ACP runtime it spawns (discovery and sessions alike).
+  // The ACP runtime the plugin spawns (discovery and sessions alike), as file-only settings.
   const pluginBinary = realAcp ?? bun
   const pluginArgs = realAcp ? undefined : [path.join(fakeDir, "agent.ts"), fakeScriptFile, fakeLog, path.join(fakeDir, "state")]
 
@@ -646,21 +646,22 @@ async function runRealTarget(args) {
   const pluginTarget = path.join(xdg, "config", "opencode", "plugin")
   fs.mkdirSync(pluginTarget, { recursive: true })
   fs.writeFileSync(path.join(pluginTarget, "rig-child-provider.js"), FIXTURE_PLUGIN)
-  const options = {
+  const settings = {
     binary: WIN(pluginBinary),
     hostTools: ["subagent"],
     bridgeBinary: WIN(bridgeBinary),
   }
-  if (pluginArgs) options.args = pluginArgs.map(WIN)
+  if (pluginArgs) settings.args = pluginArgs.map(WIN)
   // The plugin is loaded through the tap, which imports the copy above: same code, plus a
   // file the plugin's own diagnostics actually reach. See writePluginTap.
   const tapDir = path.join(rigDir, "tap")
   writePluginTap(tapDir, path.join(realPluginDir, "src", "plugin.ts"))
   writeJson(path.join(xdg, "config", "opencode", "opencode.json"), {
-    plugins: [{ package: WIN(tapDir), options }],
+    plugins: [{ package: WIN(tapDir) }],
     agents: { general: { model: "rig-child/scripted" } },
     permissions: [{ action: "subagent", resource: "general", effect: "allow" }],
   })
+  writeJson(path.join(xdg, "config", "opencode", "r3dlex-mistral-acp.json"), settings)
 
   // The isolated Vibe home: the ONLY provider is a dead endpoint, so no live inference can run.
   // With --vibe-home real the operator's own profile is used as-is (read only): its active model
@@ -961,7 +962,7 @@ async function runRealTarget(args) {
     if (!parentSessionId) throw new Error(`could not create the parent session: ${JSON.stringify(created.json).slice(0, 300)}`)
     // discovery lists the ACP runtime's own models: the pinned home's dead model, or — under
     // --vibe-home real — whatever the operator's profile has active.
-    const defaultModel = homeReal ? `vibe-agent/${realProfileModel}` : realAcp ? "vibe-agent/rig-dead" : "vibe-agent/m1"
+    const defaultModel = homeReal ? `r3dlex-mistral-acp/${realProfileModel}` : realAcp ? "r3dlex-mistral-acp/rig-dead" : "r3dlex-mistral-acp/m1"
     const model = args.model ?? defaultModel
     const selected = splitModel(model)
     const { providerID, id: modelID } = selected
@@ -1010,7 +1011,7 @@ async function runRealTarget(args) {
     // evidence names is the one this run created.
     const childPromptText = `Reply with the single token ${args.label}-CHILD and nothing else.`
     const promptText = `Call the tool mcp_opencode_host.subagent exactly once with agent "general", description "${args.label}", prompt "${childPromptText}". Make no other tool call. Then report its session id and stop.`
-    // The plugin's `[vibe-agent]` diagnostics carry no timestamp of their own, so they are
+    // The plugin's `[r3dlex-mistral-acp]` diagnostics carry no timestamp of their own, so they are
     // observed here: each new complete line is stamped as it appears (100 ms poll). That is the
     // only clock the park ordering has on the plugin's side; the SSE feed supplies the host's.
     const observed = []
@@ -1023,7 +1024,7 @@ async function runRealTarget(args) {
           lines = fs.readFileSync(pluginLogPath, "utf8").split("\n")
         } catch {}
         for (; seen < lines.length - 1; seen += 1) {
-          const match = /^\[vibe-agent\] (\S+) (\{.*\})\s*$/.exec(lines[seen])
+          const match = /^\[r3dlex-mistral-acp\] (\S+) (\{.*\})\s*$/.exec(lines[seen])
           if (!match) continue
           let data
           try {
@@ -1191,7 +1192,7 @@ async function runRealTarget(args) {
     const fakeLogEntries = realAcp ? fakePrompts() : readJsonl(fakeLog)
     // Count only the scenario's Vibe session (cwd = the run's work dir). The real plugin's
     // provider discovery opens its own throwaway ACP session at boot (cwd = a
-    // tmp/vibe-agent-discovery-* dir); that one is plugin-internal, not a scenario session.
+    // tmp/r3dlex-mistral-acp-discovery-* dir); that one is plugin-internal, not a scenario session.
     // Under the real runtime the same census comes from the unified store's dirs.
     let sessionNews = []
     let sessionNewCount = 0

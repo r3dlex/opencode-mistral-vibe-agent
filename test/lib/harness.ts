@@ -12,6 +12,7 @@ import type {
   LanguageModelV3FunctionTool,
   LanguageModelV3Prompt,
   LanguageModelV3StreamPart,
+  LanguageModelV3ToolResultOutput,
 } from "@ai-sdk/provider"
 import { Effect } from "effect"
 import {
@@ -35,6 +36,11 @@ import type { NoticeLevel } from "../../src/notices.ts"
 import type { NoticeOptions } from "../../src/notify.ts"
 
 export const AGENT = join(import.meta.dir, "..", "fake", "agent.ts")
+
+export const TWO_MODELS = [
+  { id: "test-model", name: "Test", thinking: ["low"] },
+  { id: "other", name: "Other", thinking: ["low"] },
+] as const
 
 /**
  * The tool set every test request carries unless it says otherwise. `subagent` is the
@@ -226,6 +232,7 @@ export interface HarnessOptions {
    * keeps the cases that never hear one fast instead of paying the default ten seconds.
    */
   readonly bridgeHelloGraceMs?: number
+  readonly forkNoticeGraceMs?: number
   /** The host's pending-permission surface, for the unattended-ask path. */
   readonly permissionWatch?: PermissionWatch
   /** The host's synthetic inbox surface, for the hybrid park's late results (§4.6). */
@@ -243,7 +250,7 @@ export interface HarnessOptions {
   /** What this part reports through `notify`, as the plugin's one sender would receive it. */
   readonly notify?: NotifySink
   /**
-   * `allowPayg` from `vibe-agent.json` (ARCHITECTURE §5): `false` refuses a turn while the
+   * `allowPayg` from `r3dlex-mistral-acp.json` (ARCHITECTURE §5): `false` refuses a turn while the
    * account's allowance is spent. Absent follows the account, as an operator who never wrote
    * the key does.
    */
@@ -286,7 +293,7 @@ export interface Harness {
   /** What a case's `notify` sink was handed, in order. Empty unless the case gave one. */
   readonly notified: Notified[]
   log(): LogEntry[]
-  entries(event: string): LogEntry[]
+  entries<T = unknown>(event: string): Array<LogEntry & { readonly result: T }>
   /** The ACP prompt text of every `session/prompt` the fake received. */
   prompts(): string[]
   /** The environment the child received, for the named variables only. */
@@ -405,6 +412,7 @@ export function harness(script: unknown, options: HarnessOptions = {}): Harness 
     ...(options.synthetic === undefined ? undefined : { synthetic: options.synthetic }),
     ...(options.backgroundAfterMs === undefined ? undefined : { backgroundAfterMs: options.backgroundAfterMs }),
     ...(options.bridgeHelloGraceMs === undefined ? undefined : { bridgeHelloGraceMs: options.bridgeHelloGraceMs }),
+    ...(options.forkNoticeGraceMs === undefined ? undefined : { forkNoticeGraceMs: options.forkNoticeGraceMs }),
     ...(options.forms === undefined ? undefined : { forms: formSourceOf(options.forms) }),
     ...(options.elicitationTimeoutMs === undefined ? undefined : { elicitationTimeoutMs: options.elicitationTimeoutMs }),
     ...(options.allowPayg === undefined ? undefined : { allowPayg: options.allowPayg }),
@@ -421,11 +429,11 @@ export function harness(script: unknown, options: HarnessOptions = {}): Harness 
     },
   })
 
-  const log = (): LogEntry[] =>
+  const log = <T = unknown>(): Array<LogEntry & { readonly result: T }> =>
     readFileSync(logPath, "utf8")
       .split("\n")
       .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as LogEntry)
+      .map((line) => JSON.parse(line))
 
   // A host that is alive for the whole turn. The plugin's shutdown paths poll with
   // unref'd timers so a process exit is never delayed, and a test that outlives
@@ -447,7 +455,7 @@ export function harness(script: unknown, options: HarnessOptions = {}): Harness 
     events,
     notified,
     log,
-    entries: (event) => log().filter((entry) => entry.ev === event),
+    entries: <T = unknown>(event: string): Array<LogEntry & { readonly result: T }> => log<T>().filter((entry) => entry.ev === event),
     prompts: () =>
       log()
         .filter((entry) => entry.ev === "recv" && entry.method === "session/prompt")
@@ -538,6 +546,21 @@ export function systemPrompt(system: string, text: string): LanguageModelV3Promp
 /** A two-turn conversation, as OpenCode would send it on the second request. */
 export function conversation(...texts: string[]): LanguageModelV3Prompt {
   return texts.map((text) => ({ role: "user" as const, content: [{ type: "text" as const, text }] }))
+}
+
+export function toolContinuation<T>(
+  texts: readonly string[],
+  toolCallId: string,
+  toolName: string,
+  input: T,
+  output: LanguageModelV3ToolResultOutput,
+): LanguageModelV3Prompt {
+  const users = texts.map((text) => ({ role: "user" as const, content: [{ type: "text" as const, text }] }))
+  return [
+    ...users,
+    { role: "assistant", content: [{ type: "tool-call", toolCallId, toolName, input }] },
+    { role: "tool", content: [{ type: "tool-result", toolCallId, toolName, output }] },
+  ]
 }
 
 export function parts<T extends string>(list: readonly LanguageModelV3StreamPart[], type: T) {

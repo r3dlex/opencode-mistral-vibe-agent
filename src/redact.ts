@@ -22,6 +22,8 @@ const BEARER = /\b([A-Za-z0-9_]*(?:bearer|token|key|secret|password))(\s*[:=]\s*
  * needs a naming word beside the value) nor the length rule (32 characters and up) applied.
  */
 const KEYED = /\b(?:sk|pk|api[_-]?key)[-_][A-Za-z0-9_-]{8,}/gi
+const JSON_SECRET = /"([A-Za-z0-9_]*(?:bearer|token|key|secret|password))"\s*:\s*"([^"]*)"/gi
+const URL_CRED = /\/\/([^:\s/@]+):([^@\s/]+)@/g
 /**
  * The control characters `\s` does not cover: NUL through BEL, VT and FF, ESC through
  * unit separator, and DEL. A string that crossed a process may carry a terminal escape,
@@ -43,6 +45,8 @@ export function sanitize(value: unknown, limit = DEFAULT_LIMIT): string {
   }
   text = text
     .replace(CONTROL, "")
+    .replace(JSON_SECRET, '"$1": "[redacted]"')
+    .replace(URL_CRED, "//[redacted]@")
     .replace(BEARER, "$1$2[redacted]")
     // After the named rule, so a name beside the value keeps its own rendering, and before
     // the length rule, which then only sees what this one did not already take.

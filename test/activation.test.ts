@@ -299,14 +299,24 @@ function discoveryFixture() {
   return { stateDir: dir, args: [AGENT, script, log, dir] }
 }
 
-/** The options every case starts from: no runtime resolution and no bridge, so nothing spawns. */
-const QUIET = { binary: 42, prestart: false, hostTools: null } as const
-
 // Activation reads `$OPENCODE_CONFIG_DIR`, so a case points it at a file it owns rather than at
 // whatever the machine running the suite has there.
 const directory = mkdtempSync(join(tmpdir(), "vibe-activation-"))
-const settingsFile = join(directory, "vibe-agent.json")
+const settingsFile = join(directory, "r3dlex-mistral-acp.json")
 const previous = process.env.OPENCODE_CONFIG_DIR
+
+/** The options every case starts from: `prestart` still works from the options (docs/adr/0006). */
+const QUIET = { prestart: false } as const
+
+const MISSING_BINARY = join(directory, "nope", "vibe-acp")
+
+function writeSettings(document: string): void {
+  writeFileSync(settingsFile, document, "utf8")
+}
+
+function quietSettings(): void {
+  writeSettings(JSON.stringify({ binary: MISSING_BINARY, hostTools: null }))
+}
 
 beforeAll(() => {
   process.env.OPENCODE_CONFIG_DIR = directory
@@ -322,19 +332,20 @@ afterAll(() => {
 
 describe("a host with no rpc group", () => {
   test("it activates, and the one line says what the toasts cost", async () => {
-    rmSync(settingsFile, { force: true })
+    quietSettings()
     const { exit, lines } = await activate({ ...QUIET })
     expect(exit._tag).toBe("Success")
-    expect(lines).toContain("[vibe-agent] notices.unavailable this host publishes no rpc domain")
+    expect(lines).toContain("[r3dlex-mistral-acp] notices.unavailable this host publishes no rpc domain")
   })
 
   test("a domain that refuses the definition costs the toasts, not the activation", async () => {
     // `register` failing is the same soft failure as a missing group: §2.4 makes a surface this
     // part cannot reach a logged line, and the provider keeps serving every turn.
     const rpc = { register: () => Effect.fail(new Error("the definition was refused")) }
+    quietSettings()
     const { exit, lines } = await activate({ ...QUIET }, rpc)
     expect(exit._tag).toBe("Success")
-    expect(lines).toContain("[vibe-agent] notices.unavailable the definition was refused")
+    expect(lines).toContain("[r3dlex-mistral-acp] notices.unavailable the definition was refused")
   })
 })
 
@@ -342,7 +353,7 @@ describe("what activation publishes", () => {
   test("a warning it accepts reaches the surface's event, and its replay", async () => {
     // The settings file's ignored entry is one warning this part raises, and a surface started
     // before it hears the event while one that starts afterwards reads the same notice back.
-    writeFileSync(settingsFile, JSON.stringify({ nope: true }), "utf8")
+    writeSettings(JSON.stringify({ binary: MISSING_BINARY, hostTools: null, nope: true }))
     const rig = domain()
     const { exit, lines } = await activate({ ...QUIET }, rig.domain)
     expect(exit._tag).toBe("Success")
@@ -350,7 +361,7 @@ describe("what activation publishes", () => {
 
     // The contract is the plugin's own, unchanged: one method, one event.
     expect(rig.definition).toBe(NOTICES_RPC)
-    const message = `vibe-agent: ${settingsFile} is partly ignored: unknown key "nope" is ignored`
+    const message = `r3dlex-mistral-acp: ${settingsFile} is partly ignored: unknown key "nope" is ignored`
     // The log line, not the marker: `Notifier` is the place that composes it (§3.11).
     expect(lines.some((line) => line.endsWith(message))).toBe(true)
 
@@ -374,13 +385,13 @@ describe("the catalogue a cold activation discovers", () => {
     // With no cache, activation serves nothing and forks the discovery. The provider it serves
     // afterwards is whatever a reload of this transform publishes, so the catalogue has to be this
     // activation's before `reload()`, not after it (§3.7).
-    rmSync(settingsFile, { force: true })
     const fixture = discoveryFixture()
+    writeSettings(JSON.stringify({ binary: process.execPath, args: fixture.args, hostTools: null }))
     const rig = providerRig()
 
     try {
       const { exit } = await activateUntil(
-        { binary: process.execPath, args: fixture.args, prestart: false, hostTools: null },
+        { prestart: false },
         rig.domain,
         () => (rig.published.length >= 2 ? true : undefined),
       )
@@ -399,7 +410,7 @@ describe("the catalogue a cold activation discovers", () => {
 
   test("the settings file's `env` reaches the child it starts", async () => {
     const fixture = discoveryFixture()
-    writeFileSync(settingsFile, JSON.stringify({ env: { VIBE_HOME: fixture.stateDir } }), "utf8")
+    writeSettings(JSON.stringify({ binary: process.execPath, args: fixture.args, hostTools: null, env: { VIBE_HOME: fixture.stateDir } }))
     const rig = providerRig()
     // The fake records whether a name was set, so the host must not carry this one itself.
     const inherited = process.env.VIBE_HOME
@@ -407,7 +418,7 @@ describe("the catalogue a cold activation discovers", () => {
 
     try {
       await activateUntil(
-        { binary: process.execPath, args: fixture.args, prestart: false, hostTools: null },
+        { prestart: false },
         rig.domain,
         () => (rig.published.length >= 2 ? true : undefined),
       )
@@ -432,8 +443,8 @@ describe("a publish that fails part way", () => {
       ["the row's write was refused", { failWriteOnce: true }, { reloads: 1 }],
       ["the reload was refused after the write", { failReloadOnce: true }, { reloads: 2 }],
     ] as const) {
-      rmSync(settingsFile, { force: true })
       const fixture = discoveryFixture()
+      writeSettings(JSON.stringify({ binary: process.execPath, args: fixture.args, hostTools: null }))
       const notices = domain()
       const commands: CommandEntry[] = []
       const seams: HostSeams = { ...seam, commands }
@@ -446,7 +457,7 @@ describe("a publish that fails part way", () => {
             Effect.gen(function* () {
               yield* plugin.effect(
                 context(
-                  { binary: process.execPath, args: fixture.args, prestart: false, hostTools: null },
+                  { prestart: false },
                   notices.domain,
                   rig.domain,
                   seams,
@@ -458,7 +469,7 @@ describe("a publish that fails part way", () => {
               yield* Effect.promise(() =>
                 waitFor(
                   () =>
-                    written.slice(first).some((line) => line.startsWith("[vibe-agent] catalog.failed "))
+                    written.slice(first).some((line) => line.startsWith("[r3dlex-mistral-acp] catalog.failed "))
                       ? true
                       : undefined,
                   20_000,
@@ -466,7 +477,7 @@ describe("a publish that fails part way", () => {
               )
               yield* Effect.promise(settled)
               const entry = commands.find((command) => command.name === REFRESH_COMMAND.name)
-              if (entry === undefined) throw new Error("vibe-refresh-models was not registered")
+              if (entry === undefined) throw new Error("r3dlex-mistral-acp-refresh-models was not registered")
               for (let run = 0; run < 2; run += 1) {
                 answers.push(
                   yield* Effect.promise(async () => {
@@ -502,12 +513,12 @@ describe("a plugin option that is refused", () => {
   test("a `prestart` that is neither boolean notifies before it refuses the activation", async () => {
     // The refusal fails activation, and the toast is the only reading of it a user who is not in
     // a session has. §3.11's rule is the one `containment` follows: report, then throw.
-    rmSync(settingsFile, { force: true })
+    quietSettings()
     const rig = domain()
     const { exit, lines } = await activate({ ...QUIET, prestart: "yes" }, rig.domain)
     if (!Exit.isFailure(exit)) throw new Error("a refused `prestart` must fail the activation")
     expect(String(Cause.squash(exit.cause))).toBe(`Error: ${PRESTART_REFUSAL}`)
-    expect(lines).toContain(`[vibe-agent] ${PRESTART_REFUSAL}`)
+    expect(lines).toContain(`[r3dlex-mistral-acp] ${PRESTART_REFUSAL}`)
     // Before the throw, so the surface has it even though the activation is gone by then.
     await settled()
     expect(rig.published.map((entry) => entry.data.message)).toContain(PRESTART_REFUSAL)
@@ -520,7 +531,7 @@ describe("the log file this process keeps", () => {
     // written to `<XDG_DATA_HOME>/opencode/log`, beside the files the host rotates itself. The
     // preload points XDG_DATA_HOME at this run's temp root (`test/lib/temp-root.ts`), so a run
     // never appends to the log directory of the machine it runs on.
-    rmSync(settingsFile, { force: true })
+    quietSettings()
     const file = join(logDirectory(), LOG_FILE)
     rmSync(file, { force: true })
 
@@ -530,7 +541,7 @@ describe("the log file this process keeps", () => {
     const lines = readFileSync(file, "utf8").split("\n").slice(0, -1)
     // One line per reason. This activation resolved no runtime, so the placeholder's line is
     // there, and it is the only one: the file is this run's, and the case started it empty.
-    const line = lines.find((entry) => entry.includes(" [vibe-agent] runtime.placeholder "))
+    const line = lines.find((entry) => entry.includes(" [r3dlex-mistral-acp] runtime.placeholder "))
     const [stamp, pid, marker] = (line ?? "").split(" ")
     // The instant is exactly what `toISOString` writes, so a line carries a sortable time and
     // not a locale's rendering of one, and the field after it is the process that wrote it.
@@ -538,6 +549,43 @@ describe("the log file this process keeps", () => {
     const instant = new Date(text)
     expect(instant.toISOString()).toBe(text)
     expect(pid).toBe(`[${process.pid}]`)
-    expect(marker).toBe("[vibe-agent]")
+    expect(marker).toBe("[r3dlex-mistral-acp]")
+  })
+})
+describe("a project option that reaches for the file-only keys", () => {
+  test("activation ignores them with a warning and never runs the executable they name", async () => {
+    rmSync(settingsFile, { force: true })
+    const fixture = discoveryFixture()
+    const saved = {
+      VIBE_ACP_PATH: process.env.VIBE_ACP_PATH,
+      PATH: process.env.PATH,
+      UV_TOOL_BIN_DIR: process.env.UV_TOOL_BIN_DIR,
+    }
+    process.env.VIBE_ACP_PATH = join(fixture.stateDir, "nope")
+    process.env.PATH = ""
+    process.env.UV_TOOL_BIN_DIR = fixture.stateDir
+    try {
+      const { exit, lines } = await activate({
+        binary: process.execPath,
+        args: fixture.args,
+        bridgeBinary: process.execPath,
+        toolMode: "vibe",
+        hostTools: ["subagent"],
+        prestart: false,
+      })
+      expect(exit._tag).toBe("Success")
+      for (const key of ["binary", "args", "bridgeBinary", "toolMode", "hostTools"]) {
+        const warning = `r3dlex-mistral-acp: the plugin option "${key}" is ignored: it is read only from ${settingsFile}`
+        expect(lines.some((line) => line.endsWith(warning)), key).toBe(true)
+      }
+      expect(lines.some((line) => line.includes("runtime.resolved"))).toBe(false)
+      expect(readFileSync(join(fixture.stateDir, "fake.jsonl"), "utf8")).toBe("")
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+      rmSync(fixture.stateDir, { recursive: true, force: true })
+    }
   })
 })

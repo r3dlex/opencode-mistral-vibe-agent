@@ -2,12 +2,12 @@
 //
 // `console.error` from a plugin is the server process's stderr, and OpenCode does not
 // record it: it spawns the server with stderr ignored or with a short in-memory ring, so
-// `grep '[vibe-agent]' <log>` in the host's own directory finds nothing. A line a user is
+// `grep '[r3dlex-mistral-acp]' <log>` in the host's own directory finds nothing. A line a user is
 // asked to paste into a report therefore has to be written where a report is read from —
 // the host's log directory, beside the files it rotates.
 //
-// One file, never one per process: an activation appends to `opencode-vibe-agent.log` and
-// at 1 MiB the file is renamed over `opencode-vibe-agent.log.1` and started again, so neither
+// One file, never one per process: an activation appends to `opencode-r3dlex-mistral-acp.log` and
+// at 1 MiB the file is renamed over `opencode-r3dlex-mistral-acp.log.1` and started again, so neither
 // file holds more than the cap and the line that made it exceed. The backup a rotation
 // replaces is the one copy that goes: nothing else is ever deleted, because a deletion can
 // only be decided by a process that is still running.
@@ -21,15 +21,16 @@
 // on their own when a rotation works again.
 
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs"
+import { appendFile, mkdir, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { sanitize } from "./redact.ts"
 
 /** The file every line goes to, inside OpenCode's log directory. */
-export const LOG_FILE = "opencode-vibe-agent.log"
+export const LOG_FILE = "opencode-r3dlex-mistral-acp.log"
 
 /** Where a file that outgrew `LOG_LIMIT` goes: one backup, replaced by the next rotation. */
-export const LOG_BACKUP = "opencode-vibe-agent.log.1"
+export const LOG_BACKUP = "opencode-r3dlex-mistral-acp.log.1"
 
 /** How large the live file may grow before it becomes the backup. */
 export const LOG_LIMIT = 1024 * 1024
@@ -96,12 +97,18 @@ export interface LogFileOptions {
    * can hold it the same way. `src/catalog.ts` takes its discard the same way.
    */
   readonly rename?: (from: string, to: string) => void
+  /**
+   * How the file half of a line is flushed. `"sync"` appends on the calling stack; `"buffered"`
+   * holds lines in memory and drains them off the event loop, so a burst costs the loop nothing.
+   * The line format, the rotation and the failure notes are the same in both (§3.11).
+   */
+  readonly flush?: "sync" | "buffered"
 }
 
 /**
  * Every line this plugin writes, in two readings (ARCHITECTURE §3.11).
  *
- * `line` is what a notice already was — the `[vibe-agent]` line on stderr — plus the same
+ * `line` is what a notice already was — the `[r3dlex-mistral-acp]` line on stderr — plus the same
  * line in the file with the instant and the pid that wrote it. `debug` is the lifecycle
  * note `VIBE_AGENT_DEBUG` turns on, bounded twice: each payload is `sanitize`d to
  * `DEBUG_TEXT` characters so a note cannot carry a prompt or a credential through, and one
@@ -114,12 +121,16 @@ export class LogFile {
   readonly #now: () => number
   readonly #pid: number
   readonly #rename: (from: string, to: string) => void
+  readonly #flush: "sync" | "buffered"
   #directoryMade = false
   #blockedNoted = false
   #disabled = false
   #debugLines = 0
   #suppressed = 0
   #disposed = false
+  #buffer: string[] = []
+  #flushPending = false
+  #draining = false
 
   constructor(options: LogFileOptions = {}) {
     this.#directory = options.directory ?? logDirectory()
@@ -127,6 +138,7 @@ export class LogFile {
     this.#now = options.now ?? (() => Date.now())
     this.#pid = options.pid ?? process.pid
     this.#rename = options.rename ?? renameSync
+    this.#flush = options.flush ?? "sync"
   }
 
   /**
@@ -171,7 +183,7 @@ export class LogFile {
     } catch {
       payload = "[unprintable data]"
     }
-    this.line(`[vibe-agent] ${event} ${payload}`)
+    this.line(`[r3dlex-mistral-acp] ${event} ${payload}`)
   }
 
   /**
@@ -179,21 +191,33 @@ export class LogFile {
    *
    * Called once, from the activation's own finalizer, after every note the teardown itself
    * raises has been counted. Nothing is written when nothing was dropped, and a second call
-   * writes nothing: one activation has one count.
+   * writes nothing: one activation has one count. A buffered log drains what it still holds, so
+   * the last line lands before the process goes away.
    */
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true
-    if (this.#suppressed === 0) return
-    this.line(`[vibe-agent] debug.suppressed ${this.#suppressed}`)
+    if (this.#suppressed > 0) this.line(`[r3dlex-mistral-acp] debug.suppressed ${this.#suppressed}`)
+    if (this.#flush === "buffered") this.#drainSync()
   }
 
   #append(text: string): void {
     if (this.#disabled) return
     const path = join(this.#directory, LOG_FILE)
     const record = `${new Date(this.#now()).toISOString()} [${this.#pid}] ${text}\n`
-    // Two attempts, for one reason: a host that cleaned its log directory out from under this
-    // process. Every other failure is a write that cannot be made, and costs the file once.
+    if (this.#flush === "buffered") {
+      this.#enqueue(record)
+      return
+    }
+    this.#writeSync(path, record)
+  }
+
+  /**
+   * One record on the calling stack, with two attempts for one reason: a host that cleaned its
+   * log directory out from under this process. Every other failure is a write that cannot be
+   * made, and costs the file once.
+   */
+  #writeSync(path: string, record: string): void {
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
         this.#makeDirectory()
@@ -203,16 +227,7 @@ export class LogFile {
         // SAFETY: `mkdirSync` and `appendFileSync` report their own failures as errno
         // exceptions, so `code` is there.
         if (attempt === 2 || (error as NodeJS.ErrnoException).code !== "ENOENT") {
-          // Gives up the file for this process, and says so once. The note goes to stderr and
-          // nowhere else, which is the only place left: whatever made this fail is not
-          // something to write into the file that failed. Every line after this one is still
-          // stderr, so the plugin loses only the copy a report would have been read from.
-          this.#disabled = true
-          try {
-            this.#write(`[vibe-agent] log.disabled ${sanitize(error, 200)}`)
-          } catch {
-            // A cost paid once: there is nowhere left to say it.
-          }
+          this.#disable(`[r3dlex-mistral-acp] log.disabled ${sanitize(error, 200)}`)
           return
         }
         // A directory that is not there is the one failure a second attempt can fix, and it
@@ -220,6 +235,101 @@ export class LogFile {
         this.#directoryMade = false
       }
     }
+  }
+
+  /**
+   * Gives up the file for this process, and says so once. The note goes to stderr and nowhere
+   * else, which is the only place left: whatever made the write fail is not something to write
+   * into the file that failed. Every line after this one is still stderr, so the plugin loses
+   * only the copy a report would have been read from.
+   */
+  #disable(note: string): void {
+    this.#disabled = true
+    this.#buffer.length = 0
+    try {
+      this.#write(note)
+    } catch {
+      // A cost paid once: there is nowhere left to say it.
+    }
+  }
+
+  #enqueue(record: string): void {
+    this.#buffer.push(record)
+    if (this.#flushPending) return
+    this.#flushPending = true
+    setImmediate(() => {
+      void this.#drain()
+    })
+  }
+
+  /**
+   * Drains the buffer off the event loop, oldest record first, so a burst costs the loop the
+   * buffer append and nothing else. Records that arrive while a drain waits are picked up by
+   * the same drain, so lines never overtake each other.
+   */
+  async #drain(): Promise<void> {
+    const path = join(this.#directory, LOG_FILE)
+    this.#draining = true
+    try {
+      let batch = this.#buffer.splice(0, this.#buffer.length)
+      while (batch.length > 0) {
+        for (const record of batch) {
+          if (this.#disabled) return
+          await this.#writeBuffered(path, record)
+        }
+        batch = this.#buffer.splice(0, this.#buffer.length)
+      }
+    } catch (error) {
+      this.#disable(`[r3dlex-mistral-acp] log.disabled ${sanitize(error, 200)}`)
+    } finally {
+      this.#draining = false
+      this.#flushPending = false
+    }
+  }
+
+  /**
+   * Drains what the buffer still holds on the calling stack, for a teardown that cannot wait
+   * for the loop. A drain already running finishes the buffer itself before the loop empties.
+   */
+  #drainSync(): void {
+    if (this.#draining) return
+    const path = join(this.#directory, LOG_FILE)
+    const batch = this.#buffer.splice(0, this.#buffer.length)
+    for (const record of batch) {
+      if (this.#disabled) return
+      this.#writeSync(path, record)
+    }
+  }
+
+  /**
+   * One buffered record. A missing directory is retried once; any other failure is raised to
+   * the drain, which costs the file once, the way `#writeSync` does on the calling stack.
+   */
+  async #writeBuffered(path: string, record: string, attempt = 1): Promise<void> {
+    try {
+      await this.#makeDirectoryBuffered()
+      await this.#writeLineBuffered(path, record)
+    } catch (error) {
+      const code = error instanceof Error && "code" in error ? String(error.code) : undefined
+      if (attempt === 2 || code !== "ENOENT") throw error
+      this.#directoryMade = false
+      await this.#writeBuffered(path, record, attempt + 1)
+    }
+  }
+
+  async #makeDirectoryBuffered(): Promise<void> {
+    if (this.#directoryMade) return
+    await mkdir(this.#directory, { recursive: true })
+    this.#directoryMade = true
+  }
+
+  async #writeLineBuffered(path: string, record: string): Promise<void> {
+    const before = await sizeAsync(path)
+    if (before > LOG_LIMIT && !this.#rotate(path) && before >= LOG_CEILING) {
+      this.#noteRotationBlocked(path, before)
+      return
+    }
+    await appendFile(path, record, "utf8")
   }
 
   /**
@@ -237,17 +347,20 @@ export class LogFile {
   #writeLine(path: string, record: string): void {
     const before = size(path)
     if (before > LOG_LIMIT && !this.#rotate(path) && before >= LOG_CEILING) {
-      if (!this.#blockedNoted) {
-        this.#blockedNoted = true
-        try {
-          this.#write(`[vibe-agent] log.rotation_blocked ${path} ${before} bytes`)
-        } catch {
-          // A cost paid once: there is nowhere left to say it.
-        }
-      }
+      this.#noteRotationBlocked(path, before)
       return
     }
     appendFileSync(path, record, "utf8")
+  }
+
+  #noteRotationBlocked(path: string, before: number): void {
+    if (this.#blockedNoted) return
+    this.#blockedNoted = true
+    try {
+      this.#write(`[r3dlex-mistral-acp] log.rotation_blocked ${path} ${before} bytes`)
+    } catch {
+      // A cost paid once: there is nowhere left to say it.
+    }
   }
 
   /**
@@ -291,6 +404,14 @@ export class LogFile {
 function size(path: string): number {
   try {
     return statSync(path).size
+  } catch {
+    return 0
+  }
+}
+
+async function sizeAsync(path: string): Promise<number> {
+  try {
+    return (await stat(path)).size
   } catch {
     return 0
   }

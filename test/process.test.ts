@@ -72,7 +72,7 @@ function alive(pid: number): boolean {
 // The refusal a host without a Job Object reads, verbatim: this sentence is where
 // the operator learns that `containment: "taskkill"` exists, and what it costs.
 const REFUSAL =
-  "vibe-agent: this build cannot contain a Vibe child in a Windows Job Object (Bun FFI, CreateJobObjectW or " +
+  "r3dlex-mistral-acp: this build cannot contain a Vibe child in a Windows Job Object (Bun FFI, CreateJobObjectW or " +
   "AssignProcessToJobObject failed, or a parent job refuses nesting), so the provider refuses to run. " +
   '`containment: "taskkill"` is the opt-in that starts the child without a job, and it gives up kill-on-close: ' +
   "teardown then kills the tree by pid with taskkill /T /F, and a host that crashes leaves the child and its " +

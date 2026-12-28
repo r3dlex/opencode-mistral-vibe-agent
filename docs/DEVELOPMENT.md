@@ -123,7 +123,7 @@ answered by the plugin in this mode: a case drives a decline with `permissionAsk
 ### Temporary directories
 
 One preload owns the temp policy (`test/lib/temp-root.ts`, listed in `bunfig.toml` before any test module loads). It
-creates `<os temp>/ova-tests/<pid>-<4 hex>`, points `os.tmpdir()`, `TMPDIR`/`TEMP`/`TMP` and `XDG_DATA_HOME` at it, and
+creates `<os temp>/r3ma-tests/<pid>-<4 hex>`, points `os.tmpdir()`, `TMPDIR`/`TEMP`/`TMP` and `XDG_DATA_HOME` at it, and
 starts a detached janitor that removes the root when the run ends. The next run sweeps a root whose owning pid is gone
 or that is older than 30 minutes, at most 20 per start. A link, a file or a non-directory in the parent is skipped.
 
@@ -153,7 +153,7 @@ node tools/acceptance/live-session.mjs \
   --plugin-root <checkout> \
   --vibe-acp <path-to-vibe-acp> \
   --opencode <path-to-opencode> \
-  --model vibe-agent/<catalog-id>#<variant> \
+  --model r3dlex-mistral-acp/<catalog-id>#<variant> \
   --prompt-file <prompt.md> \
   --out <run-dir>
 ```
@@ -186,7 +186,7 @@ also Vibe's shell.
 
 ```sh
 REAL_HOME="$HOME"
-RUN="$REAL_HOME/ova-live-$(date +%s)"
+RUN="$REAL_HOME/r3ma-live-$(date +%s)"
 mkdir -p "$RUN"/{home,work,tmp,xdg/config/opencode,xdg/data/opencode,xdg/cache,xdg/state}
 
 export HOME="$RUN/home" USERPROFILE="$RUN/home"
@@ -215,13 +215,13 @@ different password and XDG root.
 
 ```json
 {
-  "model": "vibe-agent/<vibe-model>",
+  "model": "r3dlex-mistral-acp/<vibe-model>",
   "plugins": [{ "package": "<absolute path to this checkout>" }],
   "agents": {
-    "build":      { "model": "vibe-agent/<vibe-model>#high" },
-    "plan":       { "model": "vibe-agent/<vibe-model>#low" },
-    "general":    { "model": "vibe-agent/<vibe-model>#low" },
-    "explore":    { "model": "vibe-agent/<vibe-model>#low" },
+    "build":      { "model": "r3dlex-mistral-acp/<vibe-model>#high" },
+    "plan":       { "model": "r3dlex-mistral-acp/<vibe-model>#low" },
+    "general":    { "model": "r3dlex-mistral-acp/<vibe-model>#low" },
+    "explore":    { "model": "r3dlex-mistral-acp/<vibe-model>#low" },
     "summary":    { "model": "<provider>/<cheap-model>" }
   }
 }
@@ -259,7 +259,7 @@ JSON='content-type: application/json'
 
 S=$(curl -sS -u "$AUTH" -H "$JSON" -d '{}' "$API/session" | jq -r '.data.id // .id')
 curl -sS -u "$AUTH" -H "$JSON" \
-  -d '{"model":{"providerID":"vibe-agent","id":"<vibe-model>","variant":"high"}}' \
+  -d '{"model":{"providerID":"r3dlex-mistral-acp","id":"<vibe-model>","variant":"high"}}' \
   "$API/session/$S/model"
 curl -sS -u "$AUTH" -H "$JSON" \
   -d '{"text":"Reply with exactly READY and nothing else."}' \
@@ -277,16 +277,16 @@ look for.
 The server does not forward a plugin's console output, so the file is the reading to use:
 
 ```sh
-tail -f "$XDG_DATA_HOME/opencode/log/opencode-vibe-agent.log"
+tail -f "$XDG_DATA_HOME/opencode/log/opencode-r3dlex-mistral-acp.log"
 grep -E 'runtime\.resolved|session\.(created|loaded|forked|rewound|restarted)|session\.fork\.skipped' \
-  "$XDG_DATA_HOME/opencode/log/opencode-vibe-agent.log"
+  "$XDG_DATA_HOME/opencode/log/opencode-r3dlex-mistral-acp.log"
 ```
 
-On a normal install the same file is `<XDG_DATA_HOME|~/.local/share>/opencode/log/opencode-vibe-agent.log`, which is
+On a normal install the same file is `<XDG_DATA_HOME|~/.local/share>/opencode/log/opencode-r3dlex-mistral-acp.log`, which is
 `%USERPROFILE%\.local\share\opencode\log` on Windows. `VIBE_AGENT_DEBUG=1` adds one line per lifecycle event; the
 payload is capped and sanitized, and one activation writes at most 200 notes before it reports the rest as
 `debug.suppressed`. A line can carry a session id, a tool name, an outcome and a reason, never a prompt or a credential.
-The file rotates at 1 MiB over `opencode-vibe-agent.log.1` and is bounded at 2 MiB even when a Windows peer blocks the
+The file rotates at 1 MiB over `opencode-r3dlex-mistral-acp.log.1` and is bounded at 2 MiB even when a Windows peer blocks the
 rename.
 
 #### Check which models ran
@@ -355,8 +355,8 @@ OpenCode caches one `LanguageModelV3` per location and serves it again after a p
 disposed `Sessions` and fail every turn with "the plugin is shutting down".
 
 The fix is `src/runtime/router.ts`. Each activation makes a new generation id, registers its `Sessions` in a map kept
-on the process under `Symbol.for("opencode.vibe-agent.generations")`, and the `model.request` hook writes that id into
-the `x-opencode-vibe-agent-generation` request header. The language model holds no runtime of its own: it resolves the
+on the process under `Symbol.for("opencode.r3dlex-mistral-acp.generations")`, and the `model.request` hook writes that id into
+the `x-opencode-r3dlex-mistral-acp-generation` request header. The language model holds no runtime of its own: it resolves the
 generation on every request, so a cached model keeps working and a request with no live generation is refused with a
 message saying nothing was sent. Each generation still owns its children, permissions and storage.
 

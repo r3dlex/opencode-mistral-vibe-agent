@@ -95,7 +95,7 @@ export class Notifier {
     const repeated = options.again === true
     const entry = repeated ? this.#answer(level, message) : notice(level, message)
     if (!repeated && !this.#accept(entry.id)) return false
-    if (options.line !== false) this.#write(`[vibe-agent] ${options.line ?? message}`)
+    if (options.line !== false) this.#write(`[r3dlex-mistral-acp] ${options.line ?? message}`)
     this.#emit(entry)
     this.#toast(NOTICE_TITLE, level, message)
     return true

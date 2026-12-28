@@ -44,7 +44,7 @@ const spawnBridge = async () => {
   // `temp-root.test.ts` pins the bound.
   const socketPath =
     process.platform === "win32"
-      ? `\\\\.\\pipe\\vibe-agent-bridge-test-${randomUUID()}`
+      ? `\\\\.\\pipe\\r3dlex-mistral-acp-bridge-test-${randomUUID()}`
       : bridgeSocketPath(tmpdir(), randomUUID().slice(0, SOCKET_ID_LENGTH))
   const frames: string[] = []
   let plugin: Socket | undefined
@@ -159,17 +159,33 @@ describe("bridge.mjs under node", () => {
     }
   })
 
-  run("a tools/list that arrives before the plugin's list is answered empty, not held forever", async () => {
+  run("a tools/list the plugin does not answer fails explicitly, never with an empty list", async () => {
     const bridge = await spawnBridge()
     try {
-      // No handshake answer, no tools frame: the handshake grace is the only clock.
+      // No handshake answer, no tools frame: the hold is the only clock.
       bridge.send({ jsonrpc: "2.0", id: 2, method: "tools/list" })
       await waitFor(() => (bridge.reply(2) !== undefined ? true : undefined), 5000)
-      // SAFETY: a held `tools/list` is answered `{ tools: [] }` by the bridge itself.
-      expect((bridge.reply(2)?.result as { tools?: unknown[] }).tools).toEqual([])
-      // Vibe never re-lists, so an expired hold costs the whole session its tools: the
-      // loss is never silent.
+      // The expired hold is a JSON-RPC error naming the wait, not `{ tools: [] }`: Vibe
+      // never re-lists, so an empty answer would cost the session its tools unnoticed.
+      const reply = bridge.reply(2)
+      expect(reply?.result).toBeUndefined()
+      expect(JSON.stringify(reply?.error)).toContain("tool list")
       expect(bridge.log().stderr).toContain("tool list")
+    } finally {
+      await bridge.dispose()
+    }
+  })
+
+  run("a tools/call after the list failed is refused, not parked through to the plugin", async () => {
+    const bridge = await spawnBridge()
+    try {
+      bridge.send({ jsonrpc: "2.0", id: 2, method: "tools/list" })
+      await waitFor(() => (bridge.reply(2)?.error !== undefined ? true : undefined), 5000)
+      // A call after that failure is refused as an isError result; no call frame reaches the plugin.
+      bridge.send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "subagent", arguments: {} } })
+      await waitFor(() => (bridge.reply(3) !== undefined ? true : undefined), 5000)
+      expect(bridge.reply(3)?.result).toMatchObject({ isError: true })
+      expect(bridge.parkedCall("3")).toBeUndefined()
     } finally {
       await bridge.dispose()
     }

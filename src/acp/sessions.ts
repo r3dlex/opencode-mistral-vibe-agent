@@ -45,6 +45,7 @@ import { extendSummary, type CompactMessage } from "./compaction.ts"
 import { settles, stopAll, type SpawnSeam, type Teardown } from "../runtime/process.ts"
 import {
   AcpClient,
+  isAuthError,
   levelId,
   rawFailureMessage,
   type ConfigOption,
@@ -273,13 +274,13 @@ export interface SessionOptions {
    * What a refusal a user has to act on is reported through as well as thrown: the one
    * sender that keeps the log line and the toast together (ARCHITECTURE §3.11).
    *
-   * `line` overrides the log line alone: a `Refused` sentence opens with `vibe-agent:` for
+   * `line` overrides the log line alone: a `Refused` sentence opens with `r3dlex-mistral-acp:` for
    * the stream error it becomes, and that marker is `Notifier`'s to compose, not a refusal's
    * to repeat.
    */
   readonly notify?: (level: NoticeLevel, message: string, options?: NoticeOptions) => void
   /**
-   * The `allowPayg` setting from `vibe-agent.json` (§5, §3.12). `false` refuses a turn before it
+   * The `allowPayg` setting from `r3dlex-mistral-acp.json` (§5, §3.12). `false` refuses a turn before it
    * is sent while the last reading of the account says the allowance is spent; absent follows
    * the account, which is what Mistral does anyway.
    */
@@ -370,6 +371,7 @@ export interface SessionOptions {
    * absent uses `BRIDGE_HELLO_GRACE_MS`. A test seam in the same way as `cancelSettleMs`.
    */
   readonly bridgeHelloGraceMs?: number
+  readonly forkNoticeGraceMs?: number
   /**
    * The host's `ctx.session.synthetic`: the one channel a backgrounded call's result reaches
    * Vibe through, as an inbox item that wakes the session (§3.9, §4.6).
@@ -451,7 +453,7 @@ const COMPACT_CONTENT = Schema.Struct({
 const BACKGROUND_METADATA = Schema.Struct({
   source: Schema.String,
   /**
-   * The parked bridged call a `vibe-agent` item reports (§4.6): that source names no job,
+   * The parked bridged call a `r3dlex-mistral-acp` item reports (§4.6): that source names no job,
    * child or shell, because the work it reports is a call of this session's own turn.
    */
   callID: Schema.optional(Schema.String),
@@ -772,7 +774,11 @@ interface Entry {
    * figure rather than a zero that would read as free.
    */
   spend?: Spend
-  /** The model whose §5 gate passed on this ACP session. */
+  /**
+   * The in-flight §5 attestation: cleared before the gate's reads and set only after
+   * they pass, so `attested` can refuse a model switch that lands during the check.
+   * Not a cache — the gate re-runs before every prompt (§5).
+   */
   checkedModel?: string
   /**
    * The allowance as the account last reported it (§5): what the gate read before this session's
@@ -892,6 +898,7 @@ interface Entry {
    * note-only block never claims to replace one (§3.2).
    */
   systemUntracked?: "reopened" | "rewound"
+  forkNoticeLapsed?: true
   /**
    * How many times Vibe was seen to compact this session (§3.3): the hook's `/compact`, the
    * mirror's, and Vibe's own checkpoint each count. A block sent before one may be gone with
@@ -1111,7 +1118,7 @@ interface Plan {
  * because the outcome does not depend on which host asks.
  */
 const CANNOT_RESUME =
-  "vibe-agent: this OpenCode session cannot be resumed. Its previous request reached Vibe, but the " +
+  "r3dlex-mistral-acp: this OpenCode session cannot be resumed. Its previous request reached Vibe, but the " +
   "plugin was not able to record that the request was accepted, so whether it ran is unknown. Nothing " +
   "was sent again: start a new OpenCode session and send the message there rather than replaying a " +
   "prompt that may already have taken effect."
@@ -1501,17 +1508,17 @@ class ReopenRefused extends Refused {
 
 /** The one refusal of a turn the fence already stopped. */
 function cancelled(): Refused {
-  return new Refused("vibe-agent: the request was cancelled")
+  return new Refused("r3dlex-mistral-acp: the request was cancelled")
 }
 
 /**
- * The log line a refusal earns: its own sentence without the `vibe-agent:` marker it opens
+ * The log line a refusal earns: its own sentence without the `r3dlex-mistral-acp:` marker it opens
  * with. That marker is in the sentence because the same text is the stream error, where the
  * plugin has to name itself; a line is `Notifier`'s to compose, so passing the sentence
  * through unchanged logs the marker twice (§3.11).
  */
 function refusedLine(message: string): NoticeOptions {
-  return { line: message.replace(/^vibe-agent: /, "") }
+  return { line: message.replace(/^r3dlex-mistral-acp: /, "") }
 }
 
 const SUBSCRIPTION_PLAN = "chat"
@@ -1598,7 +1605,7 @@ const OUT_OF_ALLOWANCE = /out of vibe allowance/i
  */
 export function requireIdentity(identity: Record<string, unknown>): void {
   if (typeof identity.id !== "string" || identity.id.length === 0) {
-    throw new Refused("vibe-agent: Vibe's identity/read answer carries no identity, so the request is refused")
+    throw new Refused("r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused")
   }
 }
 
@@ -1617,7 +1624,7 @@ export function requireIdentity(identity: Record<string, unknown>): void {
 export function decideAllowance(account: Record<string, unknown>): Balance {
   if (account.status !== "ready") {
     throw new Refused(
-      `vibe-agent: Vibe reports the account status ` +
+      `r3dlex-mistral-acp: Vibe reports the account status ` +
         `${typeof account.status === "string" ? `\`${account.status}\`` : "as unknown"} for the selected model, ` +
         "so the request is refused before any inference. Vibe answers `unavailable` when the selected model's " +
         "provider is not its Mistral inference backend, when no Mistral provider is configured, or when the " +
@@ -1628,7 +1635,7 @@ export function decideAllowance(account: Record<string, unknown>): Balance {
   const kind = plan && typeof plan === "object" ? (plan as Record<string, unknown>).kind : undefined
   if (kind !== SUBSCRIPTION_PLAN) {
     throw new Refused(
-      `vibe-agent: Vibe reports the plan kind ${typeof kind === "string" ? `\`${kind}\`` : "as missing"}, ` +
+      `r3dlex-mistral-acp: Vibe reports the plan kind ${typeof kind === "string" ? `\`${kind}\`` : "as missing"}, ` +
         "but only the subscription chat plan (plan kind `chat`) on Vibe's official sign-in may run here. " +
         "An API plan, Mistral Code or an unknown plan is billed to an allowance this provider never uses. " +
         "Sign in with `vibe --setup` on a Vibe subscription account and retry.",
@@ -1639,7 +1646,7 @@ export function decideAllowance(account: Record<string, unknown>): Balance {
   const title = (plan as Record<string, unknown>).title
   if (title === ORGANISATION_PLAN_TITLE) {
     throw new Refused(
-      "vibe-agent: Vibe reports the Team plan, an organisation-managed deployment. This provider supports " +
+      "r3dlex-mistral-acp: Vibe reports the Team plan, an organisation-managed deployment. This provider supports " +
         "local, non-managed deployments only, so the request is refused.",
     )
   }
@@ -1648,7 +1655,7 @@ export function decideAllowance(account: Record<string, unknown>): Balance {
     const scope = typeof apiKey === "object" ? (apiKey as Record<string, unknown>).scope : undefined
     if (scope !== VIBE_KEY_SCOPE) {
       throw new Refused(
-        `vibe-agent: Vibe reports an API key with the scope ` +
+        `r3dlex-mistral-acp: Vibe reports an API key with the scope ` +
           `${typeof scope === "string" ? `\`${scope}\`` : "missing"}, so the request is refused. ` +
           "Only a Vibe-scoped key (scope `vibe`) — what the official `vibe --setup` sign-in stores — or Vibe's " +
           "own user token may run here; a workspace key or a Mistral Code key draws on another allowance.",
@@ -1658,7 +1665,7 @@ export function decideAllowance(account: Record<string, unknown>): Balance {
   const budget = account.budget
   if (!budget || typeof budget !== "object") {
     throw new Refused(
-      "vibe-agent: Vibe could not read a budget view for this account, so which allowance a turn draws on " +
+      "r3dlex-mistral-acp: Vibe could not read a budget view for this account, so which allowance a turn draws on " +
         "cannot be established, and this provider refuses to run without it. Check the account at " +
         "admin.mistral.ai, then retry. The account answer carried no budget view, which is what Vibe reports " +
         "when its billing read fails or exceeds its grace period, and also when the plan has no Vibe budget to " +
@@ -1668,7 +1675,7 @@ export function decideAllowance(account: Record<string, unknown>): Balance {
   const view = Option.getOrUndefined(Schema.decodeUnknownOption(BUDGET_VIEW)(budget))
   if (view === undefined) {
     throw new Refused(
-      "vibe-agent: Vibe's budget view is a shape this build cannot read, so which allowance a turn draws on " +
+      "r3dlex-mistral-acp: Vibe's budget view is a shape this build cannot read, so which allowance a turn draws on " +
         "cannot be established, and this provider refuses to run without it. Upgrade the plugin, or check " +
         "the account at admin.mistral.ai and retry.",
     )
@@ -1676,7 +1683,7 @@ export function decideAllowance(account: Record<string, unknown>): Balance {
   const payg = Option.getOrUndefined(Schema.decodeUnknownOption(PAYG_SETTING)(view.paygEnabled))
   if (payg === undefined) {
     throw new Refused(
-      "vibe-agent: Vibe reports no pay-as-you-go setting on this Mistral account " +
+      "r3dlex-mistral-acp: Vibe reports no pay-as-you-go setting on this Mistral account " +
         `(budget.paygEnabled is ${namedSetting(view.paygEnabled)}), and only a literal boolean says whether ` +
         "usage past the allowance is billed. This provider follows the account's own setting and cannot " +
         "follow one it cannot read, so the request is refused. Set the top-up's state for Vibe at " +
@@ -1697,7 +1704,7 @@ const SPENT_NOTICE = "Your Vibe allowance is used up; turns are now paid from yo
  */
 function paygOff(reset: string | undefined): string {
   return (
-    "vibe-agent: your Vibe allowance is used up and pay-as-you-go is off in vibe-agent.json. " +
+    "r3dlex-mistral-acp: your Vibe allowance is used up and pay-as-you-go is off in r3dlex-mistral-acp.json. " +
     (reset === undefined ? "Remove that setting." : `Remove that setting, or wait for the reset on ${reset}.`)
   )
 }
@@ -1709,7 +1716,7 @@ function paygOff(reset: string | undefined): string {
  */
 function outOfAllowance(reset: string | undefined): string {
   return (
-    "vibe-agent: the Vibe allowance on this account is used up, so Vibe refused the turn. Turn " +
+    "r3dlex-mistral-acp: the Vibe allowance on this account is used up, so Vibe refused the turn. Turn " +
     "pay-as-you-go on for Vibe in the Mistral dashboard at admin.mistral.ai to bill the next one to your " +
     "top-up credit" +
     (reset === undefined ? "." : `, or wait for the reset on ${reset}.`)
@@ -1732,7 +1739,7 @@ export class Sessions {
    * What this instance's children are registered under. Disposal stops the trees
    * of this owner only, so a second instance — or model discovery — keeps its own.
    */
-  private readonly owner = Symbol("vibe-agent.sessions")
+  private readonly owner = Symbol("r3dlex-mistral-acp.sessions")
   /**
    * The private host-tool bridge, only when `hostTools` is non-empty. It lives
    * here, on the generation's own registry, never module-global, so a reload
@@ -1926,7 +1933,7 @@ export class Sessions {
     this.options = options
     this.mode = options.toolMode
     if (options.hostTools !== undefined) {
-      if (!options.bridge) throw new Error("vibe-agent: `hostTools` is set but no bridge runtime was provided")
+      if (!options.bridge) throw new Error("r3dlex-mistral-acp: `hostTools` is set but no bridge runtime was provided")
       this.bridge = new Bridge(options.bridge, {
         onHello: (sessionID, transport) => this.onBridgeHello(sessionID, transport),
         onCall: (sessionID, call, transport) => this.onBridgeCall(sessionID, call, transport),
@@ -2455,7 +2462,7 @@ export class Sessions {
   async run(input: RunInput): Promise<void> {
     if (input.kind !== "primary") {
       throw new Refused(
-        `vibe-agent: a ${input.kind} request is not served by Vibe. Vibe keeps its own title, OpenCode's ` +
+        `r3dlex-mistral-acp: a ${input.kind} request is not served by Vibe. Vibe keeps its own title, OpenCode's ` +
           "compaction is answered by this plugin's own hook rather than by a model, and a second Vibe session is " +
           `still an agent session. Point ${UTILITY_SETTING[input.kind]} in your OpenCode configuration; ` +
           "nothing was sent to Vibe.",
@@ -2557,8 +2564,12 @@ export class Sessions {
       return
     }
     // A late event must not replace the Vibe session of a child that has already
-    // run a turn: its own row and journal are what its next prompt extends.
+    // run a turn: its own row and journal are what its next prompt extends. A child whose notice grace already lapsed committed to its seed the same way, so the event is skipped rather than surfacing as a pending fork on a later turn.
     const child = this.entries.get(input.sessionID)
+    if (child?.forkNoticeLapsed === true) {
+      this.note("session.fork.skipped", { sessionID: input.sessionID, reason: "notice lapsed" })
+      return
+    }
     if (child !== undefined && (child.seen !== undefined || child.vibeSessionId !== undefined)) {
       this.note("session.fork.skipped", { sessionID: input.sessionID, reason: "child already ran" })
       return
@@ -2953,8 +2964,8 @@ export class Sessions {
 
   /** Whether this plugin instance may still start a child for a session. */
   private launchable(sessionID: string): void {
-    if (this.disposed) throw new Refused("vibe-agent: the plugin is shutting down")
-    if (this.closed.has(sessionID)) throw new Refused("vibe-agent: the session was deleted, so this request is refused")
+    if (this.disposed) throw new Refused("r3dlex-mistral-acp: the plugin is shutting down")
+    if (this.closed.has(sessionID)) throw new Refused("r3dlex-mistral-acp: the session was deleted, so this request is refused")
   }
 
   /** A per-session queue, so two prompts of one session never interleave (§3.1). */
@@ -2982,7 +2993,7 @@ export class Sessions {
     const cwd = await this.options.directory(sessionID)
     if (!isAbsolute(cwd) || !isDirectory(cwd)) {
       throw new Refused(
-        `vibe-agent: the session directory ${cwd} is not an existing local directory, so the request is refused`,
+        `r3dlex-mistral-acp: the session directory ${cwd} is not an existing local directory, so the request is refused`,
       )
     }
     const entry = this.entry(sessionID, cwd)
@@ -3007,13 +3018,14 @@ export class Sessions {
     // `session.forked` event arrives. Give that event a moment to register `forking`
     // before this turn plans a seed from the child's otherwise empty history.
     if (entry.vibeSessionId === undefined && hasForkNotice(input.prompt)) {
-      const until = Date.now() + FORK_NOTICE_GRACE_MS
+      const until = Date.now() + (this.options.forkNoticeGraceMs ?? FORK_NOTICE_GRACE_MS)
       while (Date.now() < until && !this.forking.has(sessionID) && !this.pendingForks.has(sessionID)) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 25)
           timer.unref?.()
         })
       }
+      if (!this.forking.has(sessionID) && !this.pendingForks.has(sessionID)) entry.forkNoticeLapsed = true
     }
     // A fork that completed before this child's first request replaces the
     // seeded copy: the forked Vibe session already holds the history through the
@@ -3343,7 +3355,7 @@ export class Sessions {
       this.note("session.row.moved", { sessionID: entry.sessionID })
       this.dropSession(entry)
       // This process ends the child itself, as the idle clock does: the other process may still
-      // hold the session's lease, and a reload it blocks recovers on a seed, not a refusal.
+      // hold the session's lease, and a reload it blocks is refused until that hold ends.
       await this.retire(entry, "graceful", true)
     }
     entry.known = new Set([stored])
@@ -3694,7 +3706,7 @@ export class Sessions {
       (command !== undefined || (last !== undefined && proves(last)))
     if (!proven) {
       throw new Refused(
-        "vibe-agent: the saved Vibe session was reopened, but its replay does not contain the message the " +
+        "r3dlex-mistral-acp: the saved Vibe session was reopened, but its replay does not contain the message the " +
           "previous request sent, so that request cannot be confirmed. A compacted or trimmed replay cannot prove " +
           "the message never arrived, so nothing was sent: start a new OpenCode session to continue.",
       )
@@ -3727,11 +3739,22 @@ export class Sessions {
       entry.messages = unverified.messages
       entry.wakes = committed
       throw new Refused(
-        `vibe-agent: this request was not sent: the saved Vibe session was recovered but that recovery could not ` +
-          `be recorded (${stored.message.replace(/^vibe-agent: /, "")}), so what the session holds is still unproven. ` +
+        `r3dlex-mistral-acp: this request was not sent: the saved Vibe session was recovered but that recovery could not ` +
+          `be recorded (${stored.message.replace(/^r3dlex-mistral-acp: /, "")}), so what the session holds is still unproven. ` +
           "Send the message again once storage is available.",
       )
     }
+  }
+
+  private async rowState(entry: Entry): Promise<"clean" | "moved" | "unknown"> {
+    if (entry.known === undefined) return "unknown"
+    let stored: string
+    try {
+      stored = rowKey(await this.options.store.get(STORAGE_SESSION + entry.sessionID))
+    } catch {
+      return "unknown"
+    }
+    return entry.known.has(stored) ? "clean" : "moved"
   }
 
   /**
@@ -3755,12 +3778,21 @@ export class Sessions {
     if (sentHash !== undefined) inflight.sentHash = sentHash
     const row = this.rowOf(entry, entry.vibeSessionId, entry.seen, entry.messages)
     row.inflight = inflight
+    const state = await this.rowState(entry)
+    if (state !== "clean") {
+      this.note(state === "moved" ? "session.row.moved" : "session.row.unread", { sessionID: entry.sessionID })
+      const message =
+        state === "moved"
+          ? "r3dlex-mistral-acp: another process moved this session's row while the request was being prepared, so nothing was sent to Vibe. Send the message again."
+          : "r3dlex-mistral-acp: this session's stored row could not be read back before the request was sent, so nothing was sent to Vibe. Send the message again once storage is available."
+      throw new Refused(message)
+    }
     try {
       await this.write(entry, row)
     } catch (error) {
       // Fail closed: nothing is sent, and no child is started for it.
       throw new Refused(
-        `vibe-agent: the request could not be recorded before it was sent (${sanitize(error, 200)}), so ` +
+        `r3dlex-mistral-acp: the request could not be recorded before it was sent (${sanitize(error, 200)}), so ` +
           "nothing was sent to Vibe. Send the message again once storage is available.",
       )
     }
@@ -3800,6 +3832,11 @@ export class Sessions {
    */
   private async unmark(entry: Entry): Promise<void> {
     if (entry.vibeSessionId === undefined) return
+    const state = await this.rowState(entry)
+    if (state !== "clean") {
+      this.note(state === "moved" ? "session.row.moved" : "session.row.unread", { sessionID: entry.sessionID })
+      return
+    }
     try {
       // The Vibe session exists whatever the request did, so its id stays: only the
       // counts go back to what they were, and a session that has delivered nothing
@@ -3837,6 +3874,22 @@ export class Sessions {
       await this.write(entry, row)
       return undefined
     } catch (error) {
+      const state = await this.rowState(entry)
+      if (state === "moved") {
+        return new Error(
+          `r3dlex-mistral-acp: the session mapping for this OpenCode session was not stored ` +
+            `(${sanitize(error, 300)}) and another process moved the row meanwhile, so this process left it alone`,
+          { cause: error },
+        )
+      }
+      if (state === "unknown") {
+        return new Error(
+          `r3dlex-mistral-acp: the session mapping for this OpenCode session was not stored ` +
+            `(${sanitize(error, 300)}) and the stored row could not be read back, so it was left untouched; ` +
+            "if this turn's answer did not arrive, send the message again rather than retrying it",
+          { cause: error },
+        )
+      }
       try {
         await this.write(entry, undefined)
       } catch (removal) {
@@ -3846,14 +3899,14 @@ export class Sessions {
         // this session is refused for good rather than continued on a seeded copy.
         entry.stale = CANNOT_RESUME
         return new Error(
-          `vibe-agent: the session mapping for this OpenCode session could not be stored ` +
+          `r3dlex-mistral-acp: the session mapping for this OpenCode session could not be stored ` +
             `(${sanitize(error, 200)}) or invalidated (${sanitize(removal, 200)}), so automatic resume is unsafe: ` +
             "start a fresh OpenCode session to continue, and treat this one as finished",
           { cause: error },
         )
       }
       return new Error(
-        `vibe-agent: the session mapping for this OpenCode session was not stored ` +
+        `r3dlex-mistral-acp: the session mapping for this OpenCode session was not stored ` +
           `(${sanitize(error, 300)}), so the next plugin restart starts a fresh Vibe session instead of resuming ` +
           "this one",
         { cause: error },
@@ -3911,19 +3964,19 @@ export class Sessions {
       try {
         opened = await this.open(client, entry, live)
       } catch (error) {
-        // A saved session Vibe will not reopen — after this plugin ended its child for
-        // being idle, or with the journal-poison rejection ("cannot be reconfigured after
-        // session creation") whose replay fails identically on every retry, or while
-        // another OpenCode process has it open, which lasts until that one goes idle —
-        // never recovers by retrying. The turn restarts the lineage and sends the seed a first
-        // turn would have sent, the visible history and nothing else, and says what that
-        // cost (§3.1, §2.4). A row whose in-flight marker is still unproven keeps its
-        // refusal, because a seeded copy would run messages the reopened session may
-        // already hold.
+        // A saved session Vibe will not reopen after this plugin ended its child for being
+        // idle, or with the journal-poison rejection ("cannot be reconfigured after session
+        // creation") whose replay fails identically on every retry — never recovers by
+        // retrying, so the turn restarts the lineage and sends the seed a first turn would
+        // have sent, the visible history and nothing else, and says what that cost (§3.1,
+        // §2.4). A session another process holds open is the exception: it is never seeded
+        // over, because a seeded copy would run beside the live turn the other process is
+        // running. The turn refuses instead, and a retry once the hold ends reopens the
+        // session. A row whose in-flight marker is still unproven keeps its refusal either way, because a seeded copy would run messages the reopened session may already hold.
         const reopening = entry.vibeSessionId
         const reopen = error instanceof ReopenRefused ? error : undefined
         const cause = reopen?.cause ?? (entry.idleRetired === true ? "idle" : undefined)
-        if (reopening === undefined || entry.unverified !== undefined || cause === undefined) throw error
+        if (reopening === undefined || entry.unverified !== undefined || cause === undefined || cause === "held") throw error
         if (live.fenced.value) throw error
         const reason = reopen?.reason ?? sanitize(error, 300)
         this.note("session.reopen.failed", { sessionID: entry.sessionID, reason })
@@ -4015,7 +4068,7 @@ export class Sessions {
       }
       if (text.length === 0) {
         throw new Refused(
-          "vibe-agent: this request adds no user message to the conversation, so nothing was sent to Vibe. If the " +
+          "r3dlex-mistral-acp: this request adds no user message to the conversation, so nothing was sent to Vibe. If the " +
             "previous turn ended with an unknown outcome, send the message again rather than retrying it.",
         )
       }
@@ -4371,11 +4424,11 @@ export class Sessions {
     const launcher = this.options.launcher
     if (!launcher.binary) {
       throw new Refused(
-        "vibe-agent: no `vibe-acp` was found. Set the plugin option `binary` to its absolute path, or " +
+        "r3dlex-mistral-acp: no `vibe-acp` was found. Set the plugin option `binary` to its absolute path, or " +
           "install the official Vibe runtime so it is on PATH.",
       )
     }
-    if (this.disposed || this.closed.has(entry.sessionID)) throw new Refused("vibe-agent: the session is closed")
+    if (this.disposed || this.closed.has(entry.sessionID)) throw new Refused("r3dlex-mistral-acp: the session is closed")
     // A spare warmed for this very directory is this entry's child, already contained
     // and already initializing: adopting it is what the pre-start is for (§3.1). A branch
     // operation runs with no turn, so it spawns its own child rather than adopting one.
@@ -4905,7 +4958,7 @@ export class Sessions {
       await this.write(entry, undefined)
     } catch (error) {
       throw new Error(
-        `vibe-agent: the dropped session mapping could not be removed ` +
+        `r3dlex-mistral-acp: the dropped session mapping could not be removed ` +
           `(${sanitize(error, 300)}), so the next turn would reopen the old Vibe session`,
         { cause: error },
       )
@@ -4986,7 +5039,7 @@ export class Sessions {
     }
     if (entry.checkedModel === undefined) {
       throw new Refused(
-        "vibe-agent: Vibe switched the active model while the account was being checked, so nothing was sent. " +
+        "r3dlex-mistral-acp: Vibe switched the active model while the account was being checked, so nothing was sent. " +
           "Send the message again; the next turn re-applies the chosen model and re-checks the account.",
       )
     }
@@ -5002,7 +5055,7 @@ export class Sessions {
       const effective = option(options, configId)?.currentValue
       if (effective === value) continue
       throw new Refused(
-        `vibe-agent: Vibe's final settings report the effective ${configId} option as ` +
+        `r3dlex-mistral-acp: Vibe's final settings report the effective ${configId} option as ` +
           `${typeof effective === "string" ? `"${effective}"` : "unknown"} instead of "${value}", so the request ` +
           "is refused rather than run on a setting the user did not choose.",
       )
@@ -5040,7 +5093,7 @@ export class Sessions {
     } catch (error) {
       if (live.fenced.value) throw cancelled()
       throw new Refused(
-        `vibe-agent: Vibe rejected the ${configId} option "${value}", so the request is refused ` +
+        `r3dlex-mistral-acp: Vibe rejected the ${configId} option "${value}", so the request is refused ` +
           `(${sanitize(error, 300)})`,
       )
     }
@@ -5050,7 +5103,7 @@ export class Sessions {
     // unverified as a different one, and neither may run a request (§3.2).
     if (next === undefined || effective !== value) {
       throw new Refused(
-        `vibe-agent: Vibe reports the effective ${configId} option as ` +
+        `r3dlex-mistral-acp: Vibe reports the effective ${configId} option as ` +
           `${typeof effective === "string" ? `"${effective}"` : "unknown"} after selecting "${value}", ` +
           "so the request is refused rather than run on a setting the user did not choose.",
       )
@@ -5087,9 +5140,12 @@ export class Sessions {
   }
 
   /**
-   * The §5 gate: the two whoami extensions before the first prompt of each Vibe
-   * session and after any effective model change. It runs after the model
-   * selection, so the account answer describes the session's active model.
+   * The §5 gate: the two whoami extensions before every prompt. It runs after the
+   * model selection, so the account answer describes the session's active model.
+   * The credential may have expired since the last turn, so no earlier check is
+   * reused: the gate re-reads before each prompt and refuses on what it finds.
+   * `checkedModel` is cleared before the reads and set only after they pass, so
+   * `attested` can still refuse a model switch that lands during the check.
    */
   private async allowance(
     client: AcpClient,
@@ -5100,7 +5156,7 @@ export class Sessions {
   ): Promise<void> {
     const effective = option(options, "model")?.currentValue
     const key = typeof effective === "string" && effective.length > 0 ? effective : model
-    if (entry.checkedModel === key) return
+    entry.checkedModel = undefined
     const sessionId = entry.vibeSessionId ?? ""
     try {
       // The two reads answer different questions — who the account is, and what allowance the
@@ -5128,7 +5184,7 @@ export class Sessions {
         throw error
       }
       throw this.refuse(
-        `vibe-agent: the credential check failed, so the request is refused (${sanitize(error, 400)})`,
+        `r3dlex-mistral-acp: the credential check failed, so the request is refused (${sanitize(error, 400)})`,
       )
     }
     entry.checkedModel = key
@@ -5189,8 +5245,9 @@ export class Sessions {
       // The same decode and the same checks the gate runs: an account that no longer passes §5
       // is no reading to follow, and the previous one stands.
       this.record(entry, decideAllowance(await client.readAccount(sessionId)))
-    } catch {
-      // The last reading stands. Mistral is the one that refuses a turn this build did not.
+    } catch (error) {
+      // A credential failure or an account that no longer passes §5 means the gate's attestation is stale: clear it so the next turn re-runs the gate rather than running on a check the account has since invalidated. Any other failure leaves the last reading in place — Mistral is the one that refuses a turn this build did not.
+      if (isAuthError(error) || error instanceof Refused) entry.checkedModel = undefined
     }
   }
 
@@ -5713,7 +5770,7 @@ export class Sessions {
         action: check.action,
         resources: [...check.resources],
         ...(save === undefined ? {} : { save: [...save] }),
-        metadata: { provider: "vibe-agent", tool: mapping.tool },
+        metadata: { provider: PROVIDER_ID, tool: mapping.tool },
       }
     })
     const outcome = await decide(this.options.assert, asserts, live.fibers)
@@ -5900,7 +5957,7 @@ export class Sessions {
         content: [
           {
             type: "text",
-            text: `vibe-agent: the bridged call ${JSON.stringify(call.tool)} is not advertised in this session, so it was refused and nothing ran.`,
+            text: `r3dlex-mistral-acp: the bridged call ${JSON.stringify(call.tool)} is not advertised in this session, so it was refused and nothing ran.`,
           },
         ],
       })
@@ -5917,7 +5974,7 @@ export class Sessions {
         content: [
           {
             type: "text",
-            text: `vibe-agent: the bridged call ${call.tool} has no live Vibe turn in session ${sessionID} to carry it, so it was refused and nothing ran.`,
+            text: `r3dlex-mistral-acp: the bridged call ${call.tool} has no live Vibe turn in session ${sessionID} to carry it, so it was refused and nothing ran.`,
           },
         ],
       })
@@ -5939,7 +5996,7 @@ export class Sessions {
         content: [
           {
             type: "text",
-            text: `vibe-agent: a bridged call is already parked in this turn (${parkedNow.toolCallId}), and only one park may be outstanding per turn, so this call was refused and nothing ran.`,
+            text: `r3dlex-mistral-acp: a bridged call is already parked in this turn (${parkedNow.toolCallId}), and only one park may be outstanding per turn, so this call was refused and nothing ran.`,
           },
         ],
       })
@@ -5961,7 +6018,7 @@ export class Sessions {
             {
               type: "text",
               text:
-                `vibe-agent: ${running.tool} (${running.toolCallId}) is still running in OpenCode, and OpenCode runs ` +
+                `r3dlex-mistral-acp: ${running.tool} (${running.toolCallId}) is still running in OpenCode, and OpenCode runs ` +
                 `one step at a time, so this ${call.tool} call was not started. End your turn; ` +
                 `${running.toolCallId}'s result will arrive as a message, then call ${call.tool} again.`,
             },
@@ -6089,7 +6146,7 @@ export class Sessions {
     this.drop(park)
     const message =
       text ??
-      `vibe-agent: the bridged call \`${park.tool}\` (${park.toolCallId}) was abandoned (${reason}); its native execution is aborted with the step and any late result is discarded. Nothing may have run.`
+      `r3dlex-mistral-acp: the bridged call \`${park.tool}\` (${park.toolCallId}) was abandoned (${reason}); its native execution is aborted with the step and any late result is discarded. Nothing may have run.`
     park.transport.reply(park.rpcId, {
       ok: false,
       isError: true,
@@ -6127,7 +6184,7 @@ export class Sessions {
     this.drop(park)
     this.options.notify?.(
       "warning",
-      `vibe-agent: ${subject} while ${park.tool} (${park.toolCallId}) was still running in OpenCode; ` +
+      `r3dlex-mistral-acp: ${subject} while ${park.tool} (${park.toolCallId}) was still running in OpenCode; ` +
         `its result will not reach Vibe.${swallowed ? " Vibe's output after that call was not shown." : ""}`,
     )
     this.note("park.lost", { sessionID: park.sessionID, toolCallId: park.toolCallId, tool: park.tool })
@@ -6196,7 +6253,7 @@ export class Sessions {
     // The bound is said as it is measured: a second and a half is not two seconds.
     const seconds = (this.options.backgroundAfterMs ?? BACKGROUND_AFTER_MS) / 1_000
     const text =
-      `vibe-agent: the bridged call ${park.tool} (${park.toolCallId}) was not started within ${seconds} s; ` +
+      `r3dlex-mistral-acp: the bridged call ${park.tool} (${park.toolCallId}) was not started within ${seconds} s; ` +
       `nothing ran.`
     this.declined(park, text, "not started")
     this.options.notify?.("warning", text)
@@ -6276,13 +6333,13 @@ export class Sessions {
    * Vibe's turn; the text is a carrier that a request's admission recognises and never sends.
    */
   private async carrier(park: Park): Promise<void> {
-    const text = `vibe-agent: the user declined ${park.tool} (${park.toolCallId}); Vibe continues its turn.`
+    const text = `r3dlex-mistral-acp: the user declined ${park.tool} (${park.toolCallId}); Vibe continues its turn.`
     const entry = this.entries.get(park.sessionID)
     if (entry !== undefined) entry.carriers = [...(entry.carriers ?? []), text]
     const posted = await this.publish(park, {
       text,
       description: text,
-      metadata: { source: "vibe-agent.carrier", callID: park.toolCallId },
+      metadata: { source: `${PROVIDER_ID}.carrier`, callID: park.toolCallId },
       resume: true,
     })
     // A notice that never reached the host must not be awaited as one either: no request
@@ -6302,7 +6359,7 @@ export class Sessions {
     await this.publish(park, {
       text,
       description: `${park.tool} ${state}`,
-      metadata: { source: "vibe-agent", callID: park.toolCallId, state },
+      metadata: { source: PROVIDER_ID, callID: park.toolCallId, state },
       resume,
     })
   }
@@ -6339,7 +6396,7 @@ export class Sessions {
   private wakeFailed(park: Park, why: string): void {
     this.options.notify?.(
       "error",
-      `vibe-agent: the result of the bridged call ${park.tool} (${park.toolCallId}) could not be posted to ` +
+      `r3dlex-mistral-acp: the result of the bridged call ${park.tool} (${park.toolCallId}) could not be posted to ` +
         `OpenCode (${why}), so Vibe will not see it. OpenCode's own tool call still shows it.`,
     )
   }
@@ -6392,14 +6449,14 @@ export class Sessions {
           data.sessionID,
           data.requestID,
           "reject",
-          `vibe-agent: unattended ask for the bridged tool ${park.tool} in a Vibe-hosted session`,
+          `r3dlex-mistral-acp: unattended ask for the bridged tool ${park.tool} in a Vibe-hosted session`,
         )
       } catch {
         // Fail closed below regardless of what the host answered.
       }
     }
     const diagnostic =
-      `vibe-agent: OpenCode's policy asks for approval of the bridged tool \`${park.tool}\` ` +
+      `r3dlex-mistral-acp: OpenCode's policy asks for approval of the bridged tool \`${park.tool}\` ` +
       `(action \`${data.action}\`, resources ${JSON.stringify(resources)}), but the ask belongs to a call ` +
       "the plugin already parked: that step's stream ended at the park, and Vibe bounds the parked MCP " +
       "call at a fixed 60 s, so no answer could resume it. The pending request was rejected and " +
@@ -7043,7 +7100,7 @@ export class Sessions {
       return
     }
     throw new Refused(
-      `vibe-agent: the previous Vibe child for this OpenCode session could not be confirmed gone ` +
+      `r3dlex-mistral-acp: the previous Vibe child for this OpenCode session could not be confirmed gone ` +
         `(${pending.note}), so no replacement is started beside it. Close whatever it left running and retry; ` +
         "the next attempt retries the teardown.",
     )
@@ -7180,14 +7237,14 @@ const STRAY_CAUSE_FIX =
   "The denylist still holds for " +
   `every name it lists, so this is a tool name it does not know (a newer Vibe's own) or one a layer above it ` +
   `put back: an agent profile's enabled_tools, or an enforced organisation/admin config. Remove that override, ` +
-  `or set "toolMode": "vibe" in vibe-agent.json to use Vibe's own tools.`
+  `or set "toolMode": "vibe" in r3dlex-mistral-acp.json to use Vibe's own tools.`
 
 /**
  * The one sentence a native Vibe call that ran earns in `"opencode"` mode, on the session
  * error and on the toast.
  */
 function strayRan(tool: string): string {
-  return `vibe-agent: Vibe ran its own \`${tool}\` although toolMode is "opencode". ${STRAY_CAUSE_FIX}`
+  return `r3dlex-mistral-acp: Vibe ran its own \`${tool}\` although toolMode is "opencode". ${STRAY_CAUSE_FIX}`
 }
 
 /**
@@ -7196,7 +7253,7 @@ function strayRan(tool: string): string {
  */
 function strayAsked(tool: string): string {
   return (
-    `vibe-agent: Vibe asked to run its own \`${tool}\` although toolMode is "opencode"; it was refused and ` +
+    `r3dlex-mistral-acp: Vibe asked to run its own \`${tool}\` although toolMode is "opencode"; it was refused and ` +
     `nothing ran. ${STRAY_CAUSE_FIX}`
   )
 }
@@ -7241,7 +7298,7 @@ const HELD_ELSEWHERE = /SessionBusy|session is leased|session is already open|se
 function loadFailure(sessionId: string, error: unknown): ReopenRefused {
   const text = sanitize(error, 400)
   const message =
-    `vibe-agent: the saved Vibe session ${sessionId} could not be reopened (${text}). Its log may have been ` +
+    `r3dlex-mistral-acp: the saved Vibe session ${sessionId} could not be reopened (${text}). Its log may have been ` +
     "removed or its Vibe home changed. Start a new OpenCode session to begin a fresh Vibe session."
   // Vibe's raw message decides poison, before truncation and ahead of the busy regex: the
   // rejection can sit behind a long prefix, and that prefix can match `/locked/` ("blocked").
@@ -7254,7 +7311,7 @@ function loadFailure(sessionId: string, error: unknown): ReopenRefused {
   const code = (error as { code?: unknown } | undefined)?.code
   if (code === SESSION_OPEN_ELSEWHERE || (raw !== undefined && HELD_ELSEWHERE.test(raw))) {
     return new ReopenRefused(
-      `vibe-agent: the Vibe session ${sessionId} is owned by another live process (${text}). Close the other ` +
+      `r3dlex-mistral-acp: the Vibe session ${sessionId} is owned by another live process (${text}). Close the other ` +
         "Vibe client using this account and session, then retry; a session has one owner at a time.",
       text,
       "held",
@@ -7267,15 +7324,15 @@ function loadFailure(sessionId: string, error: unknown): ReopenRefused {
  * What a reopen that failed costs, said where the user reads it (§3.1, §3.11). The turn
  * itself recovers, so this is a warning and not an error: what starts over is Vibe's own
  * state, never the conversation, which OpenCode still holds. `cause` names what failed:
- * a child this plugin ended itself, a journal Vibe can no longer replay, or another process's hold.
+ * a child this plugin ended itself, or a journal Vibe can no longer replay. A session another
+ * process holds open never reaches this notice: that reopen refuses the turn instead.
  */
-const REOPEN_FAILED_WHY: Readonly<Record<ReopenCause, string>> = {
+const REOPEN_FAILED_WHY: Readonly<Record<"idle" | "poison", string>> = {
   idle: "after the plugin closed its child",
   poison: "because its saved journal can no longer be replayed",
-  held: "because another process has it open",
 }
 
-function replacedNotice(sessionId: string, reason: string, cause: ReopenCause): string {
+function replacedNotice(sessionId: string, reason: string, cause: "idle" | "poison"): string {
   const why = REOPEN_FAILED_WHY[cause]
   return (
     `The Vibe session ${sessionId} could not be reopened ${why} (${reason}), ` +
@@ -7312,8 +7369,8 @@ function refusedBeforeAdmission(error: unknown): boolean {
  * by its message and by nothing else.
  */
 function turnStillRunning(error: unknown): boolean {
-  const message = (error as { readonly message?: unknown } | undefined)?.message
-  return typeof message === "string" && /a turn is already running/i.test(message)
+  const message = rawFailureMessage(error) ?? (error as { readonly message?: unknown } | undefined)?.message
+  return typeof message === "string" && /^a turn is already running\.?$/i.test(message.trim())
 }
 
 /** Whether a path is an existing directory; the session cwd must be one. */

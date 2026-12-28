@@ -5,7 +5,7 @@
 // them: one toast at the top of the session, when they happen and — through `pending` — when
 // this process starts after they did.
 //
-// This is also where `vibe-agent.json` is read, for the same reason the server reads it: the
+// This is also where `r3dlex-mistral-acp.json` is read, for the same reason the server reads it: the
 // host hands a server-reported TUI plugin no plugin options at all
 // (`packages/tui/src/plugin/context.tsx`, `serverTuiPlugins`), so an entrypoint that judged only
 // `options` judged a different runtime than the server had refused. The file is what both parts
@@ -113,14 +113,18 @@ export async function startupNotices(options: PluginOptions, locate: StartupOpti
 
 /**
  * What one TUI startup says about the runtime alone, or `undefined` when there is nothing to
- * say. Kept apart from `startupNotices` so a caller with no settings file in hand reads the
- * same sentence without reading one.
+ * say. The binary is read the way `startupNotices` reads it — from the settings file through
+ * `resolveOptions` — because the probe runs the binary it judges: a plugin option naming one
+ * would execute a path a cloned project chose (docs/adr/0006-project-settings-trust.md).
  */
 export async function startupToast(
   options: PluginOptions,
   locate: StartupOptions = {},
 ): Promise<StartupToast | undefined> {
-  const binary = binarySetting(options.binary)
+  const path = locate.settings ?? settingsPath(locate.env, locate.home)
+  const file = readSettings(path)
+  const merged = resolveOptions({ pluginOptions: options, file, path })
+  const binary = binarySetting(merged.settings.binary)
   const resolved = await resolveRuntime(binary === undefined ? locate : { ...locate, binary })
   const notice = runtimeNotice(resolved)
   return notice === undefined ? undefined : { title: NOTICE_TITLE, message: notice.message }

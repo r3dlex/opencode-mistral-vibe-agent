@@ -13,7 +13,7 @@ import { harness, userPrompt } from "./lib/harness.ts"
 function titleEvent(text: string, result?: string): SessionTitle {
   return {
     sessionID: Session.ID.make("session-1"),
-    model: { providerID: Provider.ID.make("vibe-agent"), id: Model.ID.make("test-model") },
+    model: { providerID: Provider.ID.make("r3dlex-mistral-acp"), id: Model.ID.make("test-model") },
     system: [],
     messages: [{ role: "user", content: [{ type: "text", text }] }],
     options: {},

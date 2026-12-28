@@ -312,15 +312,15 @@ describe("the runtime this build accepts", () => {
         {
           options: { binary: missing, env: {}, home: tmpdir() },
           error:
-            `vibe-agent: no \`vibe-acp\` runtime is usable: the path \`${missing}\` from the plugin option ` +
-            "`binary` does not exist, so no model can be served. Correct that path, or remove the option so " +
+            `r3dlex-mistral-acp: no \`vibe-acp\` runtime is usable: the path \`${missing}\` from the ` +
+            "`binary` setting in r3dlex-mistral-acp.json does not exist, so no model can be served. Correct that path in r3dlex-mistral-acp.json, or remove the setting so " +
             "`VIBE_ACP_PATH`, `PATH` and uv's install directory are searched. Install the official runtime and " +
             "sign in: `uv tool install mistral-vibe`, then `vibe --setup`. This plugin never downloads it.",
         },
         {
           options: { env: { VIBE_ACP_PATH: folder }, home: tmpdir() },
           error:
-            `vibe-agent: no \`vibe-acp\` runtime is usable: the path \`${folder}\` from the \`VIBE_ACP_PATH\` ` +
+            `r3dlex-mistral-acp: no \`vibe-acp\` runtime is usable: the path \`${folder}\` from the \`VIBE_ACP_PATH\` ` +
             "variable is not a file, so no model can be served. Correct that path, or unset the variable so " +
             "`PATH` and uv's install directory are searched. Install the official runtime and sign in: " +
             "`uv tool install mistral-vibe`, then `vibe --setup`. This plugin never downloads it.",

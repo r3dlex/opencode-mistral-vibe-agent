@@ -88,6 +88,8 @@ A Vibe tool with no OpenCode equivalent asks on every call. To allow them all:
 
 This does not affect edits, shell commands or the other permissions in the table.
 
+Here `vibe` is the generic OpenCode permission-action wire name for unmapped tools, not the provider display name or a Vibe-runtime name. It stays unchanged so existing OpenCode rules keep working. When upstream Vibe Agent and Mistral ACP are both active, one `vibe` rule covers both plugins' relayed tools.
+
 ## Skills, MCP servers and instructions
 
 In `"opencode"` mode, set up skills and MCP servers in OpenCode.
@@ -103,22 +105,22 @@ skill_paths = ["<absolute path to .config/opencode/skills>"]
 Vibe reads the project's `AGENTS.md` and the one in `~/.vibe` itself, so the plugin leaves those two out of the instructions
 it forwards from OpenCode. Other instruction files are forwarded.
 
-The plugin also registers one skill, `vibe-agent-host-tools`, which tells the model how to use OpenCode's tools from Vibe.
+The plugin also registers one skill, `r3dlex-mistral-acp-host-tools`, which tells the model how to use OpenCode's tools from Vibe.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `/vibe-usage` | Shows plan usage and when it resets |
-| `/vibe-mcp [status \| login <alias> \| logout <alias>]` | Shows MCP sign-in status, or signs in or out of a server |
-| `/vibe-reload` | Reloads Vibe's configuration, instructions and skills |
-| `/vibe-log` | Shows the path to the session's Vibe log |
-| `/vibe-refresh-models` | Looks for new Vibe models and says what changed |
+| `/r3dlex-mistral-acp-usage` | Shows plan usage and when it resets |
+| `/r3dlex-mistral-acp-mcp [status \| login <alias> \| logout <alias>]` | Shows MCP sign-in status, or signs in or out of a server |
+| `/r3dlex-mistral-acp-reload` | Reloads Vibe's configuration, instructions and skills |
+| `/r3dlex-mistral-acp-log` | Shows the path to the session's Vibe log |
+| `/r3dlex-mistral-acp-refresh-models` | Looks for new Vibe models and says what changed |
 
 The first four are sent to Vibe, so they need a Vibe model selected and at least one earlier message in the session. Send
 the command alone, with no attachment or extra lines. Otherwise the model treats it as ordinary text.
 
-`/vibe-refresh-models` works with any model selected. Use OpenCode's own `/compact` to compact a session.
+`/r3dlex-mistral-acp-refresh-models` works with any model selected. Use OpenCode's own `/compact` to compact a session.
 
 ## Images
 
@@ -185,9 +187,9 @@ Vibe and leaves the orchestrator on the model you already use:
     "vibe": {
       "extends": "<your existing preset>",
       "agents": {
-        "explorer": { "model": "vibe-agent/zai-glm-5-3-flash", "variant": "low" },
-        "oracle": { "model": "vibe-agent/deepseek-v4-1-flash-1017", "variant": "high" },
-        "fixer": { "model": "vibe-agent/deepseek-v4-1-flash-1017", "variant": "max" }
+        "explorer": { "model": "r3dlex-mistral-acp/zai-glm-5-3-flash", "variant": "low" },
+        "oracle": { "model": "r3dlex-mistral-acp/deepseek-v4-1-flash-1017", "variant": "high" },
+        "fixer": { "model": "r3dlex-mistral-acp/deepseek-v4-1-flash-1017", "variant": "max" }
       }
     }
   }

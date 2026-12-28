@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url"
 import { Effect, type Scope } from "effect"
 
 /** The SKILL.md this package ships, as the URL this module resolves it from. */
-export const SKILL_URL = new URL("../skills/vibe-agent-host-tools/SKILL.md", import.meta.url)
+export const SKILL_URL = new URL("../skills/r3dlex-mistral-acp-host-tools/SKILL.md", import.meta.url)
 
 /**
  * The registry id, which is the directory name — the pairing OpenCode's own scanner makes

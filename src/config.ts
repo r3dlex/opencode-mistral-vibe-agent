@@ -13,14 +13,17 @@ import { readFileSync } from "node:fs"
  * the desktop app refuses an id equal to `opencode` or starting with `opencode.`
  * (`packages/plugin/src/gui/host.ts`, `pluginIdAvailable`, v2.4.3), and a refused id is a
  * GUI bundle that never runs — silently, because a server-reported plugin is optional. The
- * hyphen is the whole difference: `opencode-vibe-agent` is the package's own name, so one
- * identity names one thing, and the provider id stays a separate identity that a session's
- * persisted model selections already name.
+ * hyphen is the whole difference: `opencode-r3dlex-mistral-acp` is the package's own name, so one
+ * identity names one thing. It must also differ from the upstream plugin's
+ * `opencode-vibe-agent`: OpenCode refuses two plugins with the same id, and a duplicate
+ * provider id can silently replace the other plugin's registration, so the provider id is
+ * `r3dlex-mistral-acp` and this fork's models are `r3dlex-mistral-acp/<model>`, beside upstream's
+ * `vibe-agent/<model>`.
  */
-export const PLUGIN_ID = "opencode-vibe-agent"
-export const PROVIDER_ID = "vibe-agent"
-export const PROVIDER_NAME = "Vibe Agent"
-export const PACKAGE_NAME = "opencode-vibe-agent"
+export const PLUGIN_ID = "opencode-r3dlex-mistral-acp"
+export const PROVIDER_ID = "r3dlex-mistral-acp"
+export const PROVIDER_NAME = "Mistral ACP"
+export const PACKAGE_NAME = "opencode-r3dlex-mistral-acp"
 /** `Provider.Info.package`; core strips the prefix before the `sdk` hook sees it. */
 export const PROVIDER_PACKAGE = `aisdk:${PACKAGE_NAME}`
 
@@ -49,8 +52,8 @@ export const CLIENT_INFO = { name: PACKAGE_NAME, version: manifestVersion() } as
  * refused with a clear error, and `agent` is the effective OpenCode agent the
  * permission relay asserts with.
  */
-export const KIND_HEADER = "x-opencode-vibe-agent-kind"
-export const AGENT_HEADER = "x-opencode-vibe-agent-agent"
+export const KIND_HEADER = "x-opencode-r3dlex-mistral-acp-kind"
+export const AGENT_HEADER = "x-opencode-r3dlex-mistral-acp-agent"
 export const SESSION_HEADER = "x-opencode-session-id"
 
 /**
@@ -59,7 +62,7 @@ export const SESSION_HEADER = "x-opencode-session-id"
  * one per location across a plugin reload — resolves the live runtime instead of
  * the disposed one it captured.
  */
-export const ROUTE_HEADER = "x-opencode-vibe-agent-generation"
+export const ROUTE_HEADER = "x-opencode-r3dlex-mistral-acp-generation"
 
 export type SessionKind = "primary" | "compaction" | "title" | "generate"
 
@@ -107,7 +110,8 @@ export function parseMode(value: unknown): ApprovalMode {
 
 /**
  * The Vibe commands OpenCode lacks, registered as OpenCode commands named
- * `vibe-<name>` (`.upstream/mistral-vibe/vibe/acp/commands/registry.py:52-115`). The
+ * `r3dlex-mistral-acp-<name>` (`.upstream/mistral-vibe/vibe/acp/commands/registry.py:52-115`), so
+ * they never collide with the upstream plugin's `vibe-<name>` commands. The
  * rest are left out on purpose: `/compact` already compacts a session on this provider
  * and a second compact command confuses people, `/help` mostly lists Vibe's terminal
  * shortcuts, which do not apply here, and `/retry` would make OpenCode record a second
@@ -129,7 +133,7 @@ export const VIBE_COMMANDS: ReadonlyArray<{ name: string; description: string }>
  * refresh activation runs changed (§3.7).
  */
 export const REFRESH_COMMAND = {
-  name: "vibe-refresh-models",
+  name: "r3dlex-mistral-acp-refresh-models",
   description: "Discover the installed Vibe runtime's models again, and say what changed",
 }
 
@@ -277,8 +281,8 @@ export function layerEnv(
  */
 export function bridgeRefusal(cause: string): string {
   return (
-    `vibe-agent: toolMode "opencode" needs the OpenCode tool bridge, which could not start (${cause}). ` +
-    'Set "toolMode": "vibe" (plugin option or vibe-agent.json) to use Vibe\'s own tools.'
+    `r3dlex-mistral-acp: toolMode "opencode" needs the OpenCode tool bridge, which could not start (${cause}). ` +
+    'Set "toolMode": "vibe" in r3dlex-mistral-acp.json to use Vibe\'s own tools.'
   )
 }
 
@@ -394,12 +398,12 @@ export function decideHostTools(value: unknown, mode: ToolMode): HostToolsDecisi
   if (value === undefined) return { mode: "default" }
   if (value === null) return { mode: "off" }
   if (!Array.isArray(value)) {
-    throw new Error("vibe-agent: the `hostTools` plugin option must be an array of host tool names")
+    throw new Error("r3dlex-mistral-acp: the `hostTools` plugin option must be an array of host tool names")
   }
   const tools: string[] = []
   for (const entry of value) {
     if (typeof entry !== "string" || entry.length === 0) {
-      throw new Error(`vibe-agent: every entry of \`hostTools\` must be a non-empty string, got ${JSON.stringify(entry)}`)
+      throw new Error(`r3dlex-mistral-acp: every entry of \`hostTools\` must be a non-empty string, got ${JSON.stringify(entry)}`)
     }
     if (!tools.includes(entry)) tools.push(entry)
   }
@@ -408,7 +412,7 @@ export function decideHostTools(value: unknown, mode: ToolMode): HostToolsDecisi
     const native = tools.filter((tool) => NATIVE_TOOL_NAMES.has(tool))
     if (native.length > 0) {
       throw new Error(
-        `vibe-agent: ${native.map((tool) => JSON.stringify(tool)).join(", ")} in \`hostTools\` is never bridged: ` +
+        `r3dlex-mistral-acp: ${native.map((tool) => JSON.stringify(tool)).join(", ")} in \`hostTools\` is never bridged: ` +
           "Vibe already has a native tool for it, and the delegation tool you may mean is `subagent`",
       )
     }
@@ -429,7 +433,7 @@ export function isPrestart(value: unknown): value is boolean | undefined {
  * The one sentence a `prestart` value that is neither costs at activation. It lives here, so
  * the guard and the refusal a user reads cannot drift apart.
  */
-export const PRESTART_REFUSAL = "vibe-agent: the `prestart` plugin option must be true or false"
+export const PRESTART_REFUSAL = "r3dlex-mistral-acp: the `prestart` plugin option must be true or false"
 
 /**
  * What a `containment` value may be (ARCHITECTURE §3.5): absent, which means `"job"`, or
@@ -445,7 +449,7 @@ export function isContainment(value: unknown): value is "job" | "taskkill" | und
  * The one sentence a `containment` value that is neither costs at activation. A
  * job-less spawn is never guessed from a stray string.
  */
-export const CONTAINMENT_REFUSAL = 'vibe-agent: the `containment` plugin option must be "job" or "taskkill"'
+export const CONTAINMENT_REFUSAL = 'r3dlex-mistral-acp: the `containment` plugin option must be "job" or "taskkill"'
 
 /**
  * Where the model is told it runs (ARCHITECTURE §4.6): the paragraph every seed's
@@ -454,18 +458,18 @@ export const CONTAINMENT_REFUSAL = 'vibe-agent: the `containment` plugin option 
  * so the two facts every session needs are where the user is — replies and approval asks
  * are read and answered in OpenCode's interface, not in a terminal — and what belongs to
  * the host: titles, compaction and its own slash commands. Vibe's four commands reach it
- * only as the user's `/vibe-<name>` commands (`VIBE_COMMANDS`), which is why nothing here
- * tells the model it can run one.
+ * only as the user's `/r3dlex-mistral-acp-<name>` commands (`VIBE_COMMANDS`), which is why nothing
+ * here tells the model it can run one.
  */
 export const VIBE_IDENTITY =
   "You are Mistral Vibe, running inside OpenCode: the user reads your replies and answers your approval requests " +
   "there, not in Vibe's terminal. OpenCode handles session titles, compaction and its own slash commands; Vibe's " +
-  "terminal shortcuts do not apply, and Vibe's commands are the user's `/vibe-*` commands."
+  "terminal shortcuts do not apply, and Vibe's commands are the user's `/r3dlex-mistral-acp-*` commands."
 
 /**
  * What a seed adds after the identity paragraph while the bridge is on (ARCHITECTURE §4.6):
  * the one place the model reads an id it has not been given as a tool. Live, a parent found
- * `vibe-agent-host-tools` in that block's `<available_skills>`, decided its own list did not
+ * `r3dlex-mistral-acp-host-tools` in that block's `<available_skills>`, decided its own list did not
  * carry it, never called the bridged `skill` tool, and then went looking for a `models` tool
  * — because nothing said the ids there load here. The skill is named only when it
  * registered: a pointer to a skill that would not load is worse than none.
@@ -598,7 +602,7 @@ function callExample(prefix: string, tools: readonly string[]): string {
  * The provider-option key the `context` hook uses to carry one request's message
  * ids and its background notification ids to `doStream` (ARCHITECTURE §3.9). Core
  * wraps every non-generation option key under the provider id, so the model reads
- * it back as `providerOptions["vibe-agent"][WAKE_CHANNEL]`. The message ids are
+ * it back as `providerOptions["r3dlex-mistral-acp"][WAKE_CHANNEL]`. The message ids are
  * the request's own and keep it bound to its turn; `notifications` is absent when
  * no pending wake id was in the request.
  */
@@ -621,8 +625,8 @@ export const BACKGROUND_SOURCES: ReadonlySet<string> = new Set([
   "generate_image",
   "generate_video",
   // This plugin's own delivery of a parked call's late result (ARCHITECTURE §4.6): the model
-  // is owed it as a message, exactly as it is owed a background child's.
-  "vibe-agent",
+  // is owed it as a message, exactly as it is owed a background child's. It is the provider id, not a shared literal, so the upstream plugin's items never match this set.
+  PROVIDER_ID,
 ])
 
 /**
@@ -656,13 +660,13 @@ export type PlaceholderID = typeof VIBE_NOT_INSTALLED | typeof VIBE_OUTDATED
 export const PLACEHOLDER_TEXT: Readonly<Record<PlaceholderID, string>> = {
   [VIBE_NOT_INSTALLED]:
     "This provider has no model yet, because no usable `vibe-acp` runtime was configured: either none was found on " +
-    "this machine, or a `binary` or `args` plugin option cannot name one. The `runtime.placeholder` line OpenCode " +
+    "this machine, or the `binary` or `args` setting in r3dlex-mistral-acp.json cannot name one. The `runtime.placeholder` line OpenCode " +
     "logged at startup says which.\n\n" +
     "To install the runtime, in one command, then restart OpenCode:\n\n" +
     "    uv tool install mistral-vibe\n" +
     "    vibe --setup\n\n" +
-    "If your runtime lives somewhere else — another drive, a pinned version, a venv — set the plugin option " +
-    "`binary` to its absolute path, or set `VIBE_ACP_PATH` in the environment OpenCode starts from. A plugin option " +
+    "If your runtime lives somewhere else — another drive, a pinned version, a venv — set `binary` in r3dlex-mistral-acp.json " +
+    "to its absolute path, or set `VIBE_ACP_PATH` in the environment OpenCode starts from. A setting " +
     "that cannot name a runtime is corrected the same way. `uv tool upgrade mistral-vibe` updates an existing " +
     "install. This plugin never downloads a runtime.",
   [VIBE_OUTDATED]:
@@ -670,6 +674,6 @@ export const PLACEHOLDER_TEXT: Readonly<Record<PlaceholderID, string>> = {
     "this build is written against.\n\n" +
     "Fix it in one command, then restart OpenCode:\n\n" +
     "    uv tool upgrade mistral-vibe\n\n" +
-    "If you keep several installs, point the plugin option `binary` (or `VIBE_ACP_PATH`) at the newer one. " +
+    "If you keep several installs, point the `binary` setting in r3dlex-mistral-acp.json (or `VIBE_ACP_PATH`) at the newer one. " +
     "The version this build needs is named in the `runtime.placeholder` line OpenCode logged at startup.",
 }

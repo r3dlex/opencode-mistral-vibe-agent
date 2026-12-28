@@ -36,6 +36,13 @@ function journal(...items: ReadonlyArray<UserItem>) {
   return conversation(...items.map((item) => (isMessage(item) ? item.text : item)))
 }
 
+function forkChildPrompt(...texts: string[]) {
+  return [
+    { role: "system" as const, content: "<fork-notice>forked from session-1</fork-notice>" },
+    ...conversation(...texts),
+  ]
+}
+
 /** A message the host showed that is not a user message: the answer that ends a turn. */
 interface AnswerItem {
   readonly answer: string
@@ -134,7 +141,7 @@ interface StoredTurn {
 }
 
 /** This plugin's own provider id, so an answer it wrote is history it already holds. */
-const VIBE = "vibe-agent"
+const VIBE = "r3dlex-mistral-acp"
 /** Another provider's id: its answers are history this Vibe session never wrote. */
 const OTHER = "deepseek-v4.1-flash"
 
@@ -587,6 +594,59 @@ describe("native branch", () => {
     // The forked session was opened on the parent's connection and then the child's;
     // neither outlives the instance that owns them (§3.5).
     expect(await waitFor(() => (running() === 0 ? true : undefined))).toBe(true)
+  })
+
+  test("a fork event that arrives after the notice grace does not replace the seeded child", async () => {
+    let releaseHistory: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (releaseHistory = resolve))
+    let parked = false
+    const h = scripted(4, {}, {
+      forkNoticeGraceMs: 60,
+      history: async (sessionID: string) => {
+        if (sessionID === "session-2") {
+          parked = true
+          await gate
+        }
+        return []
+      },
+    })
+    await say(h, "session-1", "one")
+    await say(h, "session-1", "one", "two")
+
+    const first = h.driveLive({ prompt: forkChildPrompt("one", "two", "three"), sessionID: "session-2" })
+    await waitFor(() => (parked ? true : undefined))
+    await requestFork(h, { type: "through", messageID: "m2" })
+    releaseHistory()
+    const settled = await first.done
+    expect(settled.error).toBeUndefined()
+
+    expect(received(h, "session/fork")).toHaveLength(0)
+    expect(h.events.filter((entry) => entry.event === "session.fork.skipped").map((entry) => entry.data?.reason)).toContain("notice lapsed")
+    expect(h.prompts().at(-1)).toContain("<user>\nthree\n</user>")
+
+    await h.drive({ prompt: conversation("one", "two", "three", "four"), sessionID: "session-2" })
+    expect(received(h, "session/fork")).toHaveLength(0)
+    expect(h.prompts().at(-1)).toContain("<user>\nfour\n</user>")
+    expect(h.prompts().at(-1)).not.toContain("<user>\nthree\n</user>")
+    await h.dispose()
+  })
+
+  test("a fork event inside the notice grace still cuts the child over natively", async () => {
+    const h = scripted(4, {}, { forkNoticeGraceMs: 5000 })
+    await say(h, "session-1", "one")
+    await say(h, "session-1", "one", "two")
+
+    const first = h.driveLive({ prompt: forkChildPrompt("one", "two", "three"), sessionID: "session-2" })
+    const forkRequest = await fork(h, { type: "through", messageID: "m2" })
+    expect(forkRequest.messageId).toBe("u2")
+    const settled = await first.done
+    expect(settled.error).toBeUndefined()
+
+    noFreshSession(h)
+    expect(h.prompts().at(-1)).toContain("<user>\nthree\n</user>")
+    expect(h.prompts().at(-1)).not.toContain("<user>\none\n</user>")
+    expect(text(settled.parts)).toBe("c")
+    await h.dispose()
   })
 
   test("fork before a boundary starts after the previous journal entry", async () => {

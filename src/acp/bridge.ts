@@ -18,7 +18,7 @@
 // that session back over the same pipe.
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
-import { lstatSync, mkdirSync, readdirSync, rmSync, unlinkSync, type Stats } from "node:fs"
+import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, unlinkSync, type Stats } from "node:fs"
 import { connect, createServer, type Server, type Socket } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -49,6 +49,8 @@ export interface BridgeOptions {
  */
 export const SOCKET_PATH_MAX = 103
 
+export const MAX_FRAME_BYTES = 1024 * 1024
+
 /** Where a socket goes when the platform's own temp directory is too deep for `sun_path`. */
 const SHORT_TEMP = "/tmp"
 
@@ -59,8 +61,8 @@ export const ENDPOINT_TTL_MS = 30 * 60 * 1000
 const PROBE_MS = 1_000
 
 /** A generated name: `randomBytes(8)` as hex, so a name a caller chose is never a candidate. */
-const ENDPOINT_FILE = /^vibe-agent-bridge-[0-9a-f]{16}\.sock$/
-const ENDPOINT_DIRECTORY = /^vibe-agent-[0-9a-f]{16}$/
+const ENDPOINT_FILE = /^r3dlex-mistral-acp-bridge-[0-9a-f]{16}\.sock$/
+const ENDPOINT_DIRECTORY = /^r3dlex-mistral-acp-[0-9a-f]{16}$/
 
 /** One leftover endpoint: the entry to remove, and the socket that says whether it may go. */
 interface Leftover {
@@ -165,19 +167,22 @@ export interface BridgeEndpoint {
 }
 
 /**
- * The endpoint for one generation (ARCHITECTURE §4.6). Windows takes a named pipe, which
- * has no path limit. Elsewhere the socket goes under the platform's temp directory when the
- * whole path fits `sun_path`, and otherwise under `/tmp` — always short enough — inside a
- * directory only this user can enter, because `/tmp` itself is shared. The limit is in
- * bytes: a non-ASCII temp directory is measured the way the kernel measures it.
+ * The endpoint for one generation (ARCHITECTURE §4.6, ticket 03). Windows takes a named
+ * pipe, which has no path limit. Elsewhere the socket always lives inside a private 0700
+ * directory — even when the bare path would fit in the shared temp root — because a
+ * socket directly in `/tmp` or the platform temp directory is reachable by every local
+ * user. The directory goes under the platform's temp directory when the whole path fits
+ * `sun_path`, and otherwise under `/tmp` — always short enough. The limit is in bytes:
+ * a non-ASCII temp directory is measured the way the kernel measures it.
  */
 export function bridgeEndpoint(platform: NodeJS.Platform, temp: string, name: string): BridgeEndpoint {
-  if (platform === "win32") return { path: `\\\\.\\pipe\\vibe-agent-bridge-${name}` }
+  if (platform === "win32") return { path: `\\\\.\\pipe\\r3dlex-mistral-acp-bridge-${name}` }
   const trimmed = temp.endsWith("/") ? temp.slice(0, -1) : temp
-  const nested = `${trimmed}/vibe-agent-bridge-${name}.sock`
-  if (Buffer.byteLength(nested) <= SOCKET_PATH_MAX) return { path: nested }
-  const directory = `${SHORT_TEMP}/vibe-agent-${name}`
-  return { path: `${directory}/s.sock`, directory }
+  const directory = `${trimmed}/r3dlex-mistral-acp-${name}`
+  const nested = `${directory}/s.sock`
+  if (Buffer.byteLength(nested) <= SOCKET_PATH_MAX) return { path: nested, directory }
+  const fallback = `${SHORT_TEMP}/r3dlex-mistral-acp-${name}`
+  return { path: `${fallback}/s.sock`, directory: fallback }
 }
 
 /** One `tools/call` the bridge parked. */
@@ -337,8 +342,8 @@ export class Bridge {
       await sweepStaleEndpoints(root)
       const directory = this.endpoint.directory
       if (directory !== undefined) {
-        // Exclusive and private: an existing directory is somebody else's, and `/tmp` is
-        // shared. Either it is created 0700 here or the listen below never happens.
+        // Exclusive and private: an existing directory is somebody else's, and the temp root
+        // is shared. Either it is created 0700 here or the listen below never happens.
         mkdirSync(directory, { mode: 0o700 })
       }
       const server = createServer((socket) => this.accept(socket))
@@ -350,6 +355,9 @@ export class Bridge {
             resolve()
           })
         })
+        if (process.platform !== "win32") {
+          chmodSync(this.path, 0o600)
+        }
       } catch (error) {
         discard(this.endpoint)
         throw error
@@ -437,6 +445,10 @@ export class Bridge {
         if (frame.kind === "cancel" && frame.rpcId !== undefined) {
           this.handlers.onCancel(sessionID, String(frame.rpcId))
         }
+      }
+      if (buffer.length > MAX_FRAME_BYTES) {
+        socket.destroy()
+        return
       }
     })
     const close = () => {

@@ -9,7 +9,7 @@
 //
 //   node tools/acceptance/live-session.mjs --plugin-root <worktree> \
 //     --vibe-acp <vibe-acp.exe> --opencode <opencode.exe> \
-//     --model vibe-agent/<id>#<variant> [--child-model <provider>/<model>[#<variant>]] \
+//     --model r3dlex-mistral-acp/<id>#<variant> [--child-model <provider>/<model>[#<variant>]] \
 //     --prompt-file <file.md> --out <dir> [--port 4790] [--deadline-ms 600000] \
 //     [--work <dir>] [--instructions <file>] [--agent-instructions <text>] \
 //     [--host-tools off|auto|<name,name>] [--pass-env <NAME>] [--vibe-home <dir>] \
@@ -19,15 +19,15 @@
 //     [--second-prompt-file <file>] [--second-agent <name>] \
 //     [--second-agent-instructions <text>] [--compact-after-first] [--expect-token <text>]
 //
-// `hostTools` is deliberately not set in the generated config: the automatic list this
+// `hostTools` is deliberately not set in the generated settings file: the automatic list this
 // release ships is the thing under test. `--host-tools off` writes `[]` for the run that
 // proves nothing bridges; `--host-tools a,b` writes that explicit allowlist. `--pass-env
 // <NAME>` re-admits one credential the env filter would otherwise drop, and only the names
 // given on the command line come back. `--child-model` defaults to the leg-C primary, so a
 // single-purpose run such as the instructions leg needs no child of its own.
 //
-// `--tool-mode` writes the plugin option `toolMode` and is left unset by default, so the
-// plugin's own default applies. `--permission ask` has OpenCode ask for `shell` and `edit`,
+// `--tool-mode` writes `toolMode` into the run's r3dlex-mistral-acp.json and is left unset
+// by default, so the plugin's own default applies. `--permission ask` has OpenCode ask for `shell` and `edit`,
 // and every ask a listed session publishes is recorded. `--answer` replies to those asks in
 // the order the rig first observes them, each after `--answer-delay-ms` counted from that
 // observation (the asks are polled every 500 ms); asks past the list stay unanswered and are
@@ -46,7 +46,7 @@
 //
 // Nothing is written into --plugin-root; the plugin is copied into the run directory, and
 // `<run>/tap/` is a wrapper package that imports the copy and tees the plugin's own
-// `[vibe-agent]` notes to `<run>/plugin-stderr.log`. `opencode serve` swallows a plugin's
+// `[r3dlex-mistral-acp]` notes to `<run>/plugin-stderr.log`. `opencode serve` swallows a plugin's
 // console output, so without that tap the diagnostics exist but cannot be read.
 //
 // Every live run is bounded by ALLOWED_MODELS below. There is no override flag.
@@ -75,7 +75,7 @@ const ALLOWED_MODELS = {
   session: {
     variants: new Set(["high", "max", "xhigh"]),
     variantRequired: true,
-    ids: new Map([["vibe-agent/deepseek-v4-1-flash-1017", new Set(["high", "max", "xhigh"])]]),
+    ids: new Map([["r3dlex-mistral-acp/deepseek-v4-1-flash-1017", new Set(["high", "max", "xhigh"])]]),
   },
   child: {
     variantRequired: false,
@@ -85,7 +85,7 @@ const ALLOWED_MODELS = {
       ["claude-agent/haiku", new Set(["low", "medium"])],
       ["claude-agent/claude-haiku-4-5-20251001", new Set(["low", "medium"])],
       // Leg B: this plugin — Vibe delegating to a second Vibe session.
-      ["vibe-agent/deepseek-v4-1-flash-1017", new Set(["low", "medium"])],
+      ["r3dlex-mistral-acp/deepseek-v4-1-flash-1017", new Set(["low", "medium"])],
       // Leg C: a direct-API provider with no agent runtime in between, in fallback order.
       // Nexus Auto is the owner's cross-provider child for the 0.3.0 live run (Task 9).
       ["opencode/fireworks-ai/auto", new Set(["high"])],
@@ -303,7 +303,7 @@ function modelOf(message) {
 }
 
 /**
- * A package that imports the plugin copy and tees `[vibe-agent]` notes into a file.
+ * A package that imports the plugin copy and tees `[r3dlex-mistral-acp]` notes into a file.
  *
  * `opencode serve` does not forward a plugin's console output to the server's stderr or to
  * opencode.log (measured on 2.4.3), so a live run that only captured the server's streams
@@ -313,7 +313,7 @@ function modelOf(message) {
 function writeTap(tapDir, pluginDir) {
   const entry = path.join(pluginDir, "src", "plugin.ts")
   writeJson(path.join(tapDir, "package.json"), {
-    name: "vibe-agent-stderr-tap",
+    name: "r3dlex-mistral-acp-stderr-tap",
     private: true,
     type: "module",
     exports: { ".": "./src/wrapper.ts" },
@@ -343,12 +343,12 @@ function writeTap(tapDir, pluginDir) {
   )
 }
 
-/** Every `[vibe-agent]` line, in order, from the tap log and the server's own streams. */
+/** Every `[r3dlex-mistral-acp]` line, in order, from the tap log and the server's own streams. */
 function pluginNotes(text) {
   return text
     .split("\n")
     .map((line) => line.replace(/^[\d-T:.Z]+ /, "").trim())
-    .filter((line) => line.includes("[vibe-agent]"))
+    .filter((line) => line.includes("[r3dlex-mistral-acp]"))
 }
 
 /** How many turns each session has ended, from those notes: a wake turn is one more. */
@@ -463,13 +463,14 @@ async function main() {
 
   const xdg = path.join(runDir, "xdg")
   const configFile = path.join(xdg, "config", "opencode", "opencode.json")
-  // The plugin's own options, built the way live-drive.mjs builds them. By default no
-  // `hostTools`: the automatic list is the thing under test. `--tool-mode` writes `toolMode`;
-  // unset is the plugin's default. Every model OpenCode could pick by itself is pinned to an
-  // allowed id, so nothing falls back to the owner's default.
-  const pluginOptions = { binary: vibeAcp, bridgeBinary }
-  if (hostTools !== undefined) pluginOptions.hostTools = hostTools
-  if (args.toolMode !== undefined) pluginOptions.toolMode = args.toolMode
+  const settingsFile = path.join(xdg, "config", "opencode", "r3dlex-mistral-acp.json")
+  // The plugin's file-only settings beside this opencode.json (docs/adr/0006-project-settings-trust.md),
+  // built the way live-drive.mjs builds them. By default no `hostTools`: the automatic list is the
+  // thing under test. `--tool-mode` writes `toolMode`; unset is the plugin's default. Every model
+  // OpenCode could pick by itself is pinned to an allowed id, so nothing falls back to the owner's default.
+  const settings = { binary: vibeAcp, bridgeBinary }
+  if (hostTools !== undefined) settings.hostTools = hostTools
+  if (args.toolMode !== undefined) settings.toolMode = args.toolMode
   // The mid-session switch target: its own system text, but the session's model, so the second
   // prompt still routes to this provider. An absent agent is an absent key, not an empty entry.
   const secondAgentConfig = {}
@@ -479,7 +480,7 @@ async function main() {
   }
   writeJson(configFile, {
     model: modelRef(sessionModel),
-    plugins: [{ package: WIN(tapDir), options: pluginOptions }],
+    plugins: [{ package: WIN(tapDir) }],
     providers: {
       // The owner's configuration defines this model id; without the declaration the
       // provider publishes none and leg A's child cannot be selected.
@@ -521,6 +522,7 @@ async function main() {
           ],
         }),
   })
+  writeJson(settingsFile, settings)
 
   // OpenCode's own credential store, read once from the operator's home: the run's
   // isolated XDG data home has no auth.json, and `opencode/*` or `openrouter/*` would
@@ -733,7 +735,7 @@ async function main() {
     await post("posted")
 
     const activationBegan = Date.now()
-    while (!/\[vibe-agent\] runtime\./.test(tapText()) && Date.now() - activationBegan < 90000 && Date.now() < deadline) {
+    while (!/\[r3dlex-mistral-acp\] runtime\./.test(tapText()) && Date.now() - activationBegan < 90000 && Date.now() < deadline) {
       await sleep(1000)
     }
     const activation = pluginNotes(tapText()).find((line) => line.includes("runtime."))
@@ -893,7 +895,7 @@ async function main() {
       if (fresh.length > tapRead) {
         for (const line of fresh.slice(tapRead).split("\n")) {
           const note = line.trim()
-          if (note.includes("[vibe-agent]") && !announced.has(note)) {
+          if (note.includes("[r3dlex-mistral-acp]") && !announced.has(note)) {
             announced.add(note)
             whisper(`plugin ${note}`)
           }
@@ -904,7 +906,7 @@ async function main() {
       if (serveText.length > serveRead) {
         for (const raw of serveText.slice(serveRead).split("\n")) {
           const note = raw.trim()
-          if (note.includes("[vibe-agent]") && !announced.has(note)) {
+          if (note.includes("[r3dlex-mistral-acp]") && !announced.has(note)) {
             announced.add(note)
             whisper(`plugin ${note}`)
           }
@@ -949,7 +951,7 @@ async function main() {
       const busy = sessions.some((session) => session?.state === "running" || session?.status === "running")
       // The assistant message is created before its parts arrive, and the ACP turn keeps
       // running after the last visible part: the plugin's own turn.ended is the clock.
-      const turnEnded = tapText().includes(`[vibe-agent] turn.ended {"sessionID":"${parentId}"`)
+      const turnEnded = tapText().includes(`[r3dlex-mistral-acp] turn.ended {"sessionID":"${parentId}"`)
       if (stuckInSelfWait()) {
         stuck = true
         stopReason = "parent parked on Vibe's self.wait after the child answered"

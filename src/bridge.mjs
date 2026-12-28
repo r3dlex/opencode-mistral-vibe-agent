@@ -35,6 +35,8 @@ import fs from "node:fs"
 import net from "node:net"
 import process from "node:process"
 
+const MAX_FRAME_BYTES = 1024 * 1024
+
 function arg(name) {
   const prefix = `--${name}=`
   for (const entry of process.argv.slice(2)) {
@@ -69,9 +71,10 @@ const parked = new Map() // string rpcId -> true
 // Sent by the plugin as soon as the pipe connects, because only the plugin knows what
 // OpenCode passed the provider for this session. Vibe asks `tools/list` once per
 // connection and never re-lists (it does not handle `notifications/tools/list_changed`),
-// so this is the whole exposure of one session. A list that never arrives is answered
-// empty, never held forever.
+// so this is the whole exposure of one session. A list that never arrives is failed
+// explicitly, never held forever and never answered empty.
 let tools = null
+let listFailed = false
 const heldLists = []
 let holdTimer
 const HOLD_MS = 2000
@@ -86,14 +89,20 @@ const releaseLists = () => {
   for (const id of heldLists.splice(0)) answerList(id)
 }
 
-// An expired hold costs this Vibe session every tool, and Vibe never re-lists: one line on
-// stderr — which the host captures — is the only trace the loss would otherwise leave.
+const failLists = (message) => {
+  clearTimeout(holdTimer)
+  holdTimer = undefined
+  for (const id of heldLists.splice(0)) write({ jsonrpc: "2.0", id, error: { code: -32000, message } })
+}
+
+// An expired hold costs this Vibe session every tool, and Vibe never re-lists: the error
+// answer and one stderr line — which the host captures — are the trace the loss leaves.
 const expireLists = () => {
   if (heldLists.length === 0) return
-  process.stderr.write(
-    `bridge: the plugin sent no tool list within ${HOLD_MS} ms, so tools/list was answered empty and this session has no bridged tools\n`,
-  )
-  releaseLists()
+  listFailed = true
+  const message = `r3dlex-mistral-acp: the plugin sent no tool list within ${HOLD_MS} ms, so this session's bridged tools are unavailable`
+  process.stderr.write(`bridge: ${message}\n`)
+  failLists(message)
 }
 
 const sendToPlugin = (frame) => {
@@ -146,17 +155,23 @@ if (SOCKET) {
       }
       if (frame?.kind === "tools") {
         tools = Array.isArray(frame.tools) ? frame.tools : []
+        listFailed = false
         releaseLists()
         continue
       }
       if (frame?.kind === "result" && frame.rpcId !== undefined) answerPark(String(frame.rpcId), frame)
     }
+    if (buffer.length > MAX_FRAME_BYTES) {
+      socket.destroy()
+    }
   })
   const lost = () => {
     if (!connected) return
     connected = false
-    // No list is coming from a dead plugin: a held `tools/list` is answered empty.
-    releaseLists()
+    // No list is coming from a dead plugin: a held `tools/list` fails explicitly rather than being answered empty.
+    failLists(
+      "r3dlex-mistral-acp: the plugin connection closed before the tool list arrived, so this session's bridged tools are unavailable",
+    )
     // The plugin is gone: every parked call dies with it, and no caller is left
     // to receive a result, so each one is answered as a failed MCP result.
     for (const rpcId of [...parked.keys()]) {
@@ -164,7 +179,7 @@ if (SOCKET) {
         content: [
           {
             type: "text",
-            text: "vibe-agent: the plugin connection closed before the bridged call was answered, so it was abandoned and nothing may have run.",
+            text: "r3dlex-mistral-acp: the plugin connection closed before the bridged call was answered, so it was abandoned and nothing may have run.",
           },
         ],
         isError: true,
@@ -209,13 +224,28 @@ async function handle(message) {
       return write({ jsonrpc: "2.0", id, result: {} })
     case "tools/list":
       // The plugin's list is the answer. Until it arrives, the request is held for a
-      // short grace and then answered empty — Vibe never gets a list it did not ask for.
+      // short grace and then failed explicitly — Vibe never gets a list it did not ask for, and never an empty one that would silently cost the session its tools.
       if (tools !== null) return answerList(id)
       heldLists.push(id)
       if (holdTimer === undefined) holdTimer = setTimeout(expireLists, HOLD_MS)
       return
     case "tools/call": {
       const name = String(message.params?.name ?? "")
+      if (listFailed) {
+        return write({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [
+              {
+                type: "text",
+                text: "r3dlex-mistral-acp: this session's tool list failed, so the bridged call was refused and nothing ran.",
+              },
+            ],
+            isError: true,
+          },
+        })
+      }
       if (tools !== null && !tools.some((tool) => tool.name === name)) {
         // A name this session never advertised is refused as an MCP *result*: a JSON-RPC
         // error becomes `mcp_transport_failed` in Vibe and its text is dropped, so the
@@ -228,7 +258,7 @@ async function handle(message) {
             content: [
               {
                 type: "text",
-                text: `vibe-agent: the bridged tool ${name.slice(0, 64)} is not advertised in this session, so it was refused and nothing ran.`,
+                text: `r3dlex-mistral-acp: the bridged tool ${name.slice(0, 64)} is not advertised in this session, so it was refused and nothing ran.`,
               },
             ],
             isError: true,
@@ -242,7 +272,7 @@ async function handle(message) {
           jsonrpc: "2.0",
           id,
           result: {
-            content: [{ type: "text", text: "vibe-agent: the bridge is not connected to the plugin, so the bridged call was refused and nothing ran." }],
+            content: [{ type: "text", text: "r3dlex-mistral-acp: the bridge is not connected to the plugin, so the bridged call was refused and nothing ran." }],
             isError: true,
           },
         })
@@ -273,6 +303,10 @@ process.stdin.on("data", (chunk) => {
       continue
     }
     void handle(message)
+  }
+  if (stdinBuffer.length > MAX_FRAME_BYTES) {
+    process.stderr.write("bridge: stdin frame exceeds the size bound, closing\n")
+    process.exit(1)
   }
 })
 

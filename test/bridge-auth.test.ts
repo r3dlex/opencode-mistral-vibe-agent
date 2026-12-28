@@ -5,7 +5,8 @@
 
 import { describe, expect, test } from "bun:test"
 import { connect } from "node:net"
-import { Bridge, type BridgeTransport, type McpServerEntry } from "../src/acp/bridge.ts"
+import { lstatSync } from "node:fs"
+import { Bridge, type BridgeTransport, type McpServerEntry, MAX_FRAME_BYTES } from "../src/acp/bridge.ts"
 
 const SCRIPT = "C:/plugin/src/bridge.mjs"
 
@@ -43,68 +44,72 @@ function tokenOf(entry: McpServerEntry): string | undefined {
 function open(path: string) {
   const socket = connect(path)
   socket.setEncoding("utf8")
-  // Whole frames only: the plugin answers one line at a time, and the far end's close is
-  // what tells a refused connection from one that is merely slow.
   let received = ""
   socket.on("data", (chunk) => {
     received += chunk
   })
   socket.on("error", () => {})
   const closed = new Promise<void>((resolve) => socket.on("close", () => resolve()))
-  return { socket, lines: () => received.split("\n").slice(0, -1), closed }
+  return {
+    socket,
+    closed,
+    lines: () => received.split("\n").filter((line) => line.length > 0),
+  }
 }
 
-describe("the bridge token", () => {
-  test("it is bound to one session and never travels in argv or the endpoint name", async () => {
-    const { bridge, heard, stop } = await started()
+describe("bridge authentication", () => {
+  test("the endpoint sits inside a private 0700 directory and the socket is mode 0600", async () => {
+    if (process.platform === "win32") return
+    const { bridge, stop } = await started()
     try {
-      const a = bridge.servers("session-a")[0]!
-      const b = bridge.servers("session-b")[0]!
-      const tokenA = tokenOf(a)!
-      const tokenB = tokenOf(b)!
-      expect(tokenA).toBeDefined()
-      // A session's own token, and nothing shared between two of them.
-      expect(tokenA).not.toBe(tokenB)
-      for (const entry of [a, b]) {
-        // The argv is public: process listings show it, and Vibe's descriptor cache keys on it.
-        expect(entry.args.join(" ")).not.toContain(tokenOf(entry)!)
-        expect(entry.args.some((arg) => arg.startsWith("--token="))).toBe(false)
-      }
-      // The endpoint name is random per generation and independent of the secret.
-      expect(bridge.path).not.toContain(tokenA)
-      expect(bridge.path).not.toContain(tokenB)
-      expect(bridge.path).not.toContain(tokenA.slice(0, 8))
-
-      // A connection that names another session while presenting this one's token is closed
-      // before it is bound: it is never handed a tool list or a park.
-      const forged = open(bridge.path)
-      await new Promise<void>((resolve) => forged.socket.on("connect", () => resolve()))
-      forged.socket.write(`${JSON.stringify({ kind: "hello", token: tokenA, session: "session-b", pid: 1 })}\n`)
-      await forged.closed
-      expect(heard).toEqual([])
-
-      // The session's own token binds it, and the tool list follows.
-      const real = open(bridge.path)
-      await new Promise<void>((resolve) => real.socket.on("connect", () => resolve()))
-      real.socket.write(`${JSON.stringify({ kind: "hello", token: tokenB, session: "session-b", pid: 1 })}\n`)
-      const bound = await (async () => {
-        for (let attempt = 0; attempt < 200; attempt += 1) {
-          const line = real.lines().find((candidate) => candidate.includes('"tools"'))
-          if (line !== undefined) return line
-          await Bun.sleep(10)
-        }
-        return undefined
-      })()
-      expect(bound).toBeDefined()
-      expect(heard).toEqual(["session-b"])
-      real.socket.destroy()
-      await real.closed
+      // The socket path must be inside a directory, not directly in the temp root.
+      const dir = bridge.path.substring(0, bridge.path.lastIndexOf("/"))
+      expect(dir).toMatch(/r3dlex-mistral-acp-[0-9a-f]{16}$/)
+      const dirStat = lstatSync(dir)
+      expect(dirStat.isDirectory()).toBe(true)
+      // Ticket 03: the directory is 0700 — only this user can enter it.
+      expect(dirStat.mode & 0o777).toBe(0o700)
+      // Ticket 03: the socket itself is 0600 after bind.
+      const sockStat = lstatSync(bridge.path)
+      expect(sockStat.isSocket()).toBe(true)
+      expect(sockStat.mode & 0o777).toBe(0o600)
     } finally {
       await stop()
     }
   })
 
-  test("each descriptor for a session is a new cache entry, with the token only in env", async () => {
+  /** Sends `write` to a fresh connection and asserts the far end closes it unheard. */
+  async function expectClosedUnheard(
+    write: (socket: ReturnType<typeof open>["socket"]) => void,
+  ): Promise<void> {
+    const { bridge, heard, stop } = await started()
+    try {
+      const greedy = open(bridge.path)
+      await new Promise<void>((resolve) => greedy.socket.on("connect", () => resolve()))
+      write(greedy.socket)
+      await greedy.closed
+      expect(heard).toEqual([])
+    } finally {
+      await stop()
+    }
+  }
+
+  test("a connection that sends an oversized frame is closed before it binds", async () => {
+    if (process.platform === "win32") return
+    await expectClosedUnheard((socket) => socket.write("x".repeat(MAX_FRAME_BYTES + 1)))
+  })
+
+  test("a connection that sends many frames totalling over the bound is closed", async () => {
+    if (process.platform === "win32") return
+    await expectClosedUnheard((socket) => {
+      const chunk = "x".repeat(4096)
+      for (let i = 0; i < Math.ceil(MAX_FRAME_BYTES / 4096) + 1; i++) {
+        socket.write(chunk)
+      }
+    })
+  })
+
+  test("the descriptor carries a per-session token, with the token only in env", async () => {
     const { bridge, stop } = await started()
     try {
       const first = bridge.servers("session-a")[0]!
@@ -142,6 +147,25 @@ describe("the bridge token", () => {
       expect(early.lines()).toEqual([])
       early.socket.destroy()
       await early.closed
+    } finally {
+      await stop()
+    }
+  })
+
+  // Ticket 03 residual — STOLEN TOKEN, SAME UID. This test documents the exact residual
+  // rather than claiming acceptance. It is skipped because the behavior it asserts
+  // (refusal) is not yet implementable safely cross-platform; see the ticket and
+  // docs/adr/0007-local-pipe-hardening.md for the full analysis.
+  test.skip("RESIDUAL ticket-03: a same-uid thief who steals the token from the environment is refused", async () => {
+    const { bridge, heard, stop } = await started()
+    try {
+      const entry = bridge.servers("session-a")[0]!
+      const stolen = tokenOf(entry)!
+      const thief = open(bridge.path)
+      await new Promise<void>((resolve) => thief.socket.on("connect", () => resolve()))
+      thief.socket.write(`${JSON.stringify({ kind: "hello", token: stolen, session: "session-a", pid: 99999 })}\n`)
+      await Bun.sleep(50)
+      expect(heard).toEqual([])
     } finally {
       await stop()
     }

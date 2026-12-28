@@ -3,12 +3,12 @@
 // `live-session.mjs` posts exactly one prompt and watches it. The 0.3.0 live run needs
 // several prompts, mid-turn steers, commands, permission replies, a server restart and a
 // second server with different plugin options in one lifetime, so this rig keeps the same
-// boot (isolated XDG home, copied plugin, tap for the plugin's `[vibe-agent]` notes) and
+// boot (isolated XDG home, copied plugin, tap for the plugin's `[r3dlex-mistral-acp]` notes) and
 // hands a scenario module a context of helpers instead of a fixed prompt.
 //
 //   node tools/acceptance/live-drive.mjs --plugin-root <worktree> \
 //     --vibe-acp <vibe-acp.exe> --opencode <opencode.exe> \
-//     --model vibe-agent/<id>#<variant> --child-model <provider>/<model>[#variant] \
+//     --model r3dlex-mistral-acp/<id>#<variant> --child-model <provider>/<model>[#variant] \
 //     --scenario <file.mjs> --phase <name> --out <dir> [--port 4790] \
 //     [--work <dir>] [--prestart on|off] [--host-tools auto|off|a,b] \
 //     [--utility-model <provider>/<model>] [--reuse-plugin <copy>] [--deadline-ms n] \
@@ -38,14 +38,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const ANY_VARIANT = "*"
 const ALLOWED_MODELS = {
   session: {
-    ids: new Map([["vibe-agent/deepseek-v4-1-flash-1017", new Set(["high", "max", "xhigh"])]]),
+    ids: new Map([["r3dlex-mistral-acp/deepseek-v4-1-flash-1017", new Set(["high", "max", "xhigh"])]]),
     variantRequired: true,
   },
   child: {
     ids: new Map([
       ["claude-agent/haiku", new Set(["low", "medium"])],
       ["claude-agent/claude-haiku-4-5-20251001", new Set(["low", "medium"])],
-      ["vibe-agent/deepseek-v4-1-flash-1017", new Set(["low", "medium"])],
+      ["r3dlex-mistral-acp/deepseek-v4-1-flash-1017", new Set(["low", "medium"])],
       ["opencode/fireworks-ai/auto", new Set(["high"])],
       ["fireworks-ai/auto", new Set(["high"])],
       ["openrouter/baidu/ernie-5.5-flash-preview:free", new Set([ANY_VARIANT])],
@@ -189,7 +189,7 @@ function makeApi(port, password) {
 function writeTap(tapDir, pluginDir) {
   const entry = path.join(pluginDir, "src", "plugin.ts")
   writeJson(path.join(tapDir, "package.json"), {
-    name: "vibe-agent-stderr-tap",
+    name: "r3dlex-mistral-acp-stderr-tap",
     private: true,
     type: "module",
     exports: { ".": "./src/wrapper.ts" },
@@ -342,6 +342,7 @@ async function main() {
   fs.mkdirSync(work, { recursive: true })
   const xdg = path.join(runDir, "xdg")
   const configFile = path.join(xdg, "config", "opencode", "opencode.json")
+  const settingsFile = path.join(xdg, "config", "opencode", "r3dlex-mistral-acp.json")
   const permissions =
     args.permissionRules === "open"
       ? []
@@ -353,12 +354,9 @@ async function main() {
           // approval surface, so every shell ask is published instead of denied.
           { action: "shell", resource: "*", effect: "ask" },
         ]
-  const pluginOptions = {
-    binary: vibeAcp,
-    bridgeBinary: WIN(process.execPath),
-    prestart: args.prestart === "on",
-  }
-  if (hostTools !== undefined) pluginOptions.hostTools = hostTools
+  const pluginOptions = { prestart: args.prestart === "on" }
+  const settings = { binary: vibeAcp, bridgeBinary: WIN(process.execPath) }
+  if (hostTools !== undefined) settings.hostTools = hostTools
   const buildAgent = { model: modelRef(sessionModel) }
   // OMO's shape: the agent's own provider options, merged over the model settings.
   if (args.agentMode !== undefined) buildAgent.options = { mode: args.agentMode }
@@ -388,6 +386,7 @@ async function main() {
     whisper(`config extra: ${Object.keys(extra).join(", ")}`)
   }
   writeJson(configFile, config)
+  writeJson(settingsFile, settings)
 
   const operatorAuth = path.join(operatorHome, ".local", "share", "opencode", "auth.json")
   const runAuth = path.join(xdg, "data", "opencode", "auth.json")
@@ -493,8 +492,8 @@ async function main() {
     const fresh = tapText()
     if (fresh.length > tapRead) {
       absorb(fresh.slice(tapRead), (line) => {
-        if (!line.includes("[vibe-agent]")) return
-        const entry = { at: now(), note: line.slice(line.indexOf("[vibe-agent]") + "[vibe-agent]".length).trim() }
+        if (!line.includes("[r3dlex-mistral-acp]")) return
+        const entry = { at: now(), note: line.slice(line.indexOf("[r3dlex-mistral-acp]") + "[r3dlex-mistral-acp]".length).trim() }
         notes.push(entry)
         fs.appendFileSync(path.join(runDir, "notes.jsonl"), JSON.stringify(entry) + "\n")
         whisper(`plugin ${line}`)
@@ -507,8 +506,8 @@ async function main() {
       const serveText = fs.readFileSync(serveLog, "utf8")
       if (serveText.length > serveRead) {
         absorb(serveText.slice(serveRead), (line) => {
-          if (!line.includes("[vibe-agent]")) return
-          const text = line.slice(line.indexOf("[vibe-agent]") + "[vibe-agent]".length).trim()
+          if (!line.includes("[r3dlex-mistral-acp]")) return
+          const text = line.slice(line.indexOf("[r3dlex-mistral-acp]") + "[r3dlex-mistral-acp]".length).trim()
           const duplicate = notes.some((known) => known.note === text && Date.now() - Date.parse(known.at) < 2000)
           if (duplicate) return
           const entry = { at: now(), note: text, source: "server" }
@@ -814,7 +813,7 @@ async function main() {
     const finalNotes = tapText()
       .split("\n")
       .map((line) => line.trim())
-      .filter((line) => line.includes("[vibe-agent]"))
+      .filter((line) => line.includes("[r3dlex-mistral-acp]"))
     fs.writeFileSync(pluginStderr, finalNotes.join("\n") + (finalNotes.length > 0 ? "\n" : ""))
     if (fs.existsSync(opencodeLog)) fs.copyFileSync(opencodeLog, path.join(runDir, "opencode.log"))
     Object.assign(observations, {

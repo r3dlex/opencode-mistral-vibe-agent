@@ -37,10 +37,10 @@ for (const name of ["vibe-acp", "opencode"]) {
   if (args[name] === undefined || !fs.existsSync(args[name])) throw new Error(`--${name} must name an existing file`)
 }
 
-const MODEL = { providerID: "vibe-agent", id: "rig" }
+const MODEL = { providerID: "r3dlex-mistral-acp", id: "rig" }
 const PASSWORD = "canned-live"
-/** The provider's key, set only through `env` in `vibe-agent.json`: a request that carries it proves the setting. */
-const PROVIDER_KEY = "from-vibe-agent-json"
+/** The provider's key, set only through `env` in `r3dlex-mistral-acp.json`: a request that carries it proves the setting. */
+const PROVIDER_KEY = "from-r3dlex-mistral-acp-json"
 const RESTART_NOTICE = /was restarted|re-sent/
 
 const slash = (file) => file.replaceAll("\\", "/")
@@ -152,13 +152,21 @@ fs.writeFileSync(
   path.join(opencodeConfig, "opencode.json"),
   JSON.stringify({
     model,
-    plugins: [
-      { package: slash(plugin), options: { binary: slash(args["vibe-acp"]), bridgeBinary: slash(process.execPath) } },
-    ],
+    plugins: [{ package: slash(plugin) }],
     agents: Object.fromEntries(agents.map((agent) => [agent, { model }])),
   }),
 )
-fs.writeFileSync(path.join(opencodeConfig, "vibe-agent.json"), JSON.stringify({ env: { CANNED_LIVE_KEY: PROVIDER_KEY } }))
+// File-only settings (docs/adr/0006-project-settings-trust.md): the plugin reads `binary`,
+// `bridgeBinary` and `env` from r3dlex-mistral-acp.json in this directory alone, never from
+// plugin options; the pre-rename vibe-agent.json name is not read.
+fs.writeFileSync(
+  path.join(opencodeConfig, "r3dlex-mistral-acp.json"),
+  JSON.stringify({
+    binary: slash(args["vibe-acp"]),
+    bridgeBinary: slash(process.execPath),
+    env: { CANNED_LIVE_KEY: PROVIDER_KEY },
+  }),
+)
 
 // The operator's own keys and OpenCode/Vibe variables stay out of the run.
 const env = Object.fromEntries(
@@ -194,6 +202,17 @@ function stop() {
   modelServer.closeAllConnections()
 }
 process.on("exit", stop)
+
+async function makeRemovable(root) {
+  const stat = await fs.promises.lstat(root)
+  if (stat.isSymbolicLink()) return
+  if (stat.isDirectory()) {
+    await fs.promises.chmod(root, stat.mode | 0o700)
+    for (const entry of await fs.promises.readdir(root)) await makeRemovable(path.join(root, entry))
+  } else if (process.platform === "win32") {
+    await fs.promises.chmod(root, stat.mode | 0o600)
+  }
+}
 
 /** One OpenCode server on the shared database, once it lists the plugin's model. */
 async function start(index) {
@@ -301,6 +320,11 @@ async function interrupt(api, session) {
 /** The last model request that carries `text`, as the string its messages serialise to. */
 const contextOf = (text) =>
   requests.map((entry) => JSON.stringify(entry.body.messages)).findLast((context) => context.includes(text)) ?? ""
+const deliveriesOf = (text) =>
+  requests.filter((entry) => {
+    const latest = entry.body.messages.findLast((message) => message.role === "user")
+    return JSON.stringify(latest?.content ?? "").includes(text)
+  }).length
 
 let failures = 0
 function check(name, passed, evidence = "") {
@@ -314,6 +338,12 @@ function checkContext(name, latest, expected) {
   const same = Object.entries(expected).every(([text, count]) => got[text] === count)
   check(name, same, `got ${JSON.stringify(got)}, want ${JSON.stringify(expected)}`)
 }
+function checkDeliveries(name, expected) {
+  const got = Object.fromEntries(Object.keys(expected).map((text) => [text, deliveriesOf(text)]))
+  const same = Object.entries(expected).every(([text, want]) =>
+    Array.isArray(want) ? got[text] >= want[0] && got[text] <= want[1] : got[text] === want)
+  check(name, same, `got ${JSON.stringify(got)}, want ${JSON.stringify(expected)}`)
+}
 
 // ------------------------------------------------------------------ the scenarios
 
@@ -323,7 +353,7 @@ const SCENARIOS = {
     const session = await create(a, "undo")
     await turns(a, session, "U-1", "U-2", "U-3")
     checkContext("three turns are in the context once each", "U-3", { "U-1": 1, "U-2": 1, "U-3": 1 })
-    check("`env` in vibe-agent.json reaches Vibe", requests.every((entry) => entry.authorization === `Bearer ${PROVIDER_KEY}`))
+    check("`env` in r3dlex-mistral-acp.json reaches Vibe", requests.every((entry) => entry.authorization === `Bearer ${PROVIDER_KEY}`))
     await undo(a, session, "U-2")
     await turn(a, session, "U-4")
     checkContext("undone turns leave the context", "U-4", { "U-1": 1, "U-2": 0, "U-3": 0, "U-4": 1 })
@@ -386,28 +416,29 @@ const SCENARIOS = {
   async two(a, b) {
     const session = await create(a, "two")
     await turn(a, session, "T-1")
-    await turn(b, session, "T-2")
-    checkContext("the second process has the first one's turn", "T-2", { "T-1": 1, "T-2": 1 })
+    const before = requests.length
+    const refused = await settle(b, session, "T-2")
+    check("a second process refuses a session owned by a live process", refused.error?.includes("owned by another live process") ?? false, refused.error)
+    check("the refused prompt reaches no model", requests.length === before, before + " -> " + requests.length)
     await turn(a, session, "T-3")
-    checkContext("the first has the second one's", "T-3", { "T-1": 1, "T-2": 1, "T-3": 1 })
-    await turn(b, session, "T-4")
-    checkContext("and back again", "T-4", { "T-1": 1, "T-2": 1, "T-3": 1, "T-4": 1 })
+    checkContext("the owner continues with each prompt preserved once", "T-3", { "T-1": 1, "T-2": 1, "T-3": 1 })
+    checkDeliveries("each prompt is eventually delivered exactly once", { "T-1": 1, "T-2": 1, "T-3": 1 })
   },
   async "two-mid-turn"(a, b) {
     const session = await create(a, "two-mid-turn")
     await turn(a, session, "M-1")
     const release = await sendHeld(a, session, "M-2")
-    // Whether the second process waits or is refused depends on what the first has recorded by
-    // then, so only the outcome is asserted: no message reaches the model twice, and none is lost.
     const other = settle(b, session, "M-3")
     await sleep(5_000)
+    checkDeliveries("no prompt executes while the owner is held", { "M-3": 0 })
     release()
     const { error } = await other
-    console.log(`     two-mid-turn: the second process's prompt ${error === undefined ? "ran" : `was refused: ${error}`}`)
-    await send(b, session, "M-4")
-    // The first process's turn may end after this prompt, so an idle session does not mean it ran.
-    await until(() => contextOf("M-4") !== "", "M-4 to reach the model")
-    checkContext("a prompt sent while the other process answers repeats nothing", "M-4", { "M-1": 1, "M-2": 1, "M-3": 1, "M-4": 1 })
+    check("a mid-turn refusal names the owner when refused", error === undefined || error.includes("owned by another live process"), error)
+    await until(async () => idle(await messages(a, session)), "the first process's held turn")
+    await settle(b, session, "M-4")
+    await turn(a, session, "M-5")
+    checkContext("the owner preserves every prompt once without duplicate execution", "M-5", { "M-1": 1, "M-2": 1, "M-3": 1, "M-4": 1, "M-5": 1 })
+    checkDeliveries("each prompt executes at most once after the handoff", { "M-1": 1, "M-2": 1, "M-3": [0, 1], "M-4": [0, 1], "M-5": 1 })
   },
   async "two-undo"(a, b) {
     const session = await create(a, "two-undo")
@@ -450,6 +481,9 @@ for (const name of chosen) {
 }
 stop()
 if (failures > 0 || args.keep) console.log(`the run is kept in ${run}`)
-else await fs.promises.rm(run, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
+else {
+  await makeRemovable(run)
+  await fs.promises.rm(run, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
+}
 console.log(failures === 0 ? "every check passed" : `${failures} checks failed`)
 process.exit(failures === 0 ? 0 : 1)

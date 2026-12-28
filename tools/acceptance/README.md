@@ -6,11 +6,15 @@ artifact under `<out>/<label>-<timestamp>/`. It never writes to the plugin workt
 
 Node builtins only — no install step.
 
+## File-based plugin settings
+
+Since docs/adr/0006-project-settings-trust.md, `binary`, `args`, `bridgeBinary`, `toolMode`, `hostTools` and `env` are read from `r3dlex-mistral-acp.json` alone; the same key in plugin options is ignored with a warning that names the file. Every rig writes that file into its own isolated OpenCode config directory — the directory holding its `opencode.json`, `<run>/xdg/config/opencode`, with the server spawned under `XDG_CONFIG_HOME=<run>/xdg/config` — and keeps only `prestart` (and `idleTimeout`) in plugin options where it uses them. The rigs assume `OPENCODE_CONFIG_DIR` is unset in the calling shell: `canned-live.mjs` strips it from the server env, and the others would not load their own `opencode.json` otherwise. `canned-live.mjs` sets its `env` key there too; the pre-rename `vibe-agent.json` name is no longer read.
+
 ```bash
 node tools/acceptance/run-acceptance.mjs --target real --vibe-home real \
   --plugin-root <worktree> \
   --vibe-acp <path-to-vibe-acp> \
-  --model vibe-agent/<explicit catalog id> \
+  --model r3dlex-mistral-acp/<explicit catalog id> \
   --label <name> --out <run-dir> --deadline-ms 205000 --port 4790
 ```
 
@@ -32,7 +36,7 @@ copy through a tap wrapper, because `opencode serve` does not forward a plugin's
 
 | Flag | Effect |
 |---|---|
-| `--tool-mode opencode\|vibe` | writes the plugin option `toolMode`; unset leaves the plugin default |
+| `--tool-mode opencode\|vibe` | writes `toolMode` into the run's `r3dlex-mistral-acp.json`; unset leaves the plugin default |
 | `--permission ask` | OpenCode asks for `shell` and `edit`; `--permission default` leaves its own policy alone |
 | `--answer once,always,reject` | answers the asks of every session the run lists, in the order the rig first observes them, each after `--answer-delay-ms` (default 0) counted from that observation; asks past the list stay unanswered |
 | `--linger-ms <ms>` | keeps streaming after the parent turn ends, so a wake turn is captured |
