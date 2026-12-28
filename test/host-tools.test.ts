@@ -600,6 +600,14 @@ describe("the bridge attach", () => {
     expect(token).toMatch(/^[0-9a-f]{64}$/)
     expect(args.some((arg) => arg.startsWith("--token="))).toBe(false)
     expect(args.join(" ")).not.toContain(token!)
+    const carried = servers![0]!.env?.find((variable) => variable.name === "R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS")?.value
+    expect(carried).toBeDefined()
+    if (carried === undefined) throw new Error("missing precomputed tool list")
+    const precomputed = JSON.parse(carried)
+    expect(precomputed).toHaveLength(1)
+    expect(precomputed[0].name).toBe("subagent")
+    expect(precomputed[0].inputSchema).toEqual(PASSED_TOOLS[0]!.inputSchema)
+    expect(args.join(" ")).not.toContain("subagent")
     // Vibe spawned it and was offered exactly the allowlisted tool, real name.
     await waitFor(() => (h.entries("mcp-tools").length > 0 ? true : undefined))
     expect(h.entries("mcp-spawn")).toHaveLength(1)
@@ -623,6 +631,19 @@ describe("the bridge attach", () => {
     expect(bridgeToken(loadedServers![0])).not.toBe(token)
     expect((loadedServers![0]!.args ?? []).some((arg) => arg.startsWith("--token="))).toBe(false)
     await revived.dispose()
+  })
+
+  test("an oversized precomputed list stays on the pipe and keeps the session tools", async () => {
+    const huge = { type: "function" as const, name: "huge", description: "x".repeat(20_000), inputSchema: { type: "object" } }
+    const h = harness({ turns: [[{ text: "a" }]] }, { hostTools: [] })
+    await h.ready()
+    await h.drive({ prompt: userPrompt("one"), tools: [huge] })
+    const created = h.entries("recv").find((entry) => entry.method === "session/new")
+    const carriesPrecomputedList = JSON.stringify(created?.mcpServers).includes("R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS")
+    expect(carriesPrecomputedList).toBe(false)
+    await waitFor(() => (h.entries("mcp-tools").length > 0 ? true : undefined))
+    expect(h.entries("mcp-tools")[0]!.tools).toEqual(["huge"])
+    await h.dispose()
   })
 
   test("a reopen in the same generation misses Vibe's descriptor cache and says hello again", async () => {
