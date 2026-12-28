@@ -494,9 +494,11 @@ reported, because OpenCode has one `tokens` object per message.
   `thinking` (§3.12), then the strongest one the model advertises. `null` publishes none, and Vibe's current level
   stays. A setting that names an unknown model or level is reported once, and the strongest level is used. An explicitly
   chosen variant wins over all of these.
-- The context window is `max_context_length` in Vibe's `model_catalog_cache.json`, because ACP publishes none. The
-  output cap comes from OpenCode's models.dev data for `mistral`. Both match the exact id first, then an alias that
-  names one model. Anything missing, malformed or ambiguous leaves OpenCode's default.
+- The context window is `max_context_length` in Vibe's `model_catalog_cache.json`, because ACP publishes none. Model
+  info publishes `limit.context` and the optional `limit.input` from the same `max_context_length` figure, plus
+  `limit.output` from OpenCode's models.dev data for `mistral`, leaving OpenCode's min(input, context) window
+  unchanged. Both match the exact id first, then an alias that names one model. Anything missing, malformed or
+  ambiguous leaves OpenCode's default.
 
 #### Discovery
 
