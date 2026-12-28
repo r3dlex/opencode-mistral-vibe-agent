@@ -2635,7 +2635,7 @@ export class Sessions {
           parent.vibeSessionId,
           parent.cwd,
           messageId,
-          this.bridge?.servers(input.parentID) ?? [],
+          this.bridge?.servers(input.parentID, this.advertised(input.parentID)) ?? [],
         )
         // The fork is opened on the parent's connection. Release it there so the
         // child's own `vibe-acp` can load the durable journal; skipping this is
@@ -4650,7 +4650,7 @@ export class Sessions {
     entry.replayedIds = []
     entry.replayId = undefined
     try {
-      const loaded = await client.loadSession(entry.vibeSessionId, entry.cwd, this.bridge?.servers(entry.sessionID) ?? [])
+      const loaded = await client.loadSession(entry.vibeSessionId, entry.cwd, this.bridge?.servers(entry.sessionID, this.advertised(entry.sessionID)) ?? [])
       this.trust(entry, loaded)
       entry.options = loaded.configOptions ?? []
       entry.messages = entry.replayed?.length ?? 0
@@ -4876,7 +4876,7 @@ export class Sessions {
     if (entry.vibeSessionId === undefined) {
       // The host-tool bridge is declared here when the option is on; otherwise
       // the wire is exactly what it always was: `mcpServers: []`.
-      const servers = this.bridge?.servers(entry.sessionID) ?? []
+      const servers = this.bridge?.servers(entry.sessionID, this.advertised(entry.sessionID)) ?? []
       const created = await client.newSession(entry.cwd, servers)
       this.trust(entry, created)
       entry.vibeSessionId = created.sessionId
@@ -4902,7 +4902,7 @@ export class Sessions {
     // into this snapshot: nothing here is a write this child has made (§3.2).
     entry.pinned = undefined
     try {
-      const loaded = await client.loadSession(sessionId, entry.cwd, this.bridge?.servers(entry.sessionID) ?? [])
+      const loaded = await client.loadSession(sessionId, entry.cwd, this.bridge?.servers(entry.sessionID, this.advertised(entry.sessionID)) ?? [])
       // The latest answer is the word, whether or not it reports anything: a load that
       // carries no `_meta` clears a status an earlier answer gave (§3.2).
       this.trust(entry, loaded)
