@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** blocked — content-hash keying breaks the exactly-one-read laziness contract pinned by test/prompt.test.ts:223; object-identity keying cannot hit across requests (each request carries fresh prompt objects).
+**Status:** resolved — spec-flow decision on 2026-12-28 rejects memoization at src/model/prompt.ts; no production change. A stable-message-identity proposal requires a new ticket and red/green evidence.
 
 **Kind:** refactor
 
@@ -45,3 +45,7 @@ Analysis only: no source or test file changed and nothing committed. Status rema
 1. Relax the `:223` laziness contract (allow a key-computation read before the first render) and amend the public test — changes the acceptance criteria above.
 2. Drop content-hash keying; memoize by object identity — keeps all tests green but cannot hit across requests.
 3. Re-scope the optimization to the layer with stable message identity (`src/acp/sessions.ts` stored ids) — outside `src/model/prompt.ts` and outside this ticket.
+
+### Spec-flow decision (2026-12-28)
+
+Rejected at the named prompt-builder seam. Content hashing cannot save work without breaking the exactly-one-read contract, and object identity cannot hit across fresh request objects. The original content-hash acceptance criteria are withdrawn; the public laziness test and production code remain unchanged. Option 3 is not approved by this ticket: any stable-message-identity proposal needs a new ticket that names the immutable identity, proves cross-request hits without extra content reads, and supplies red/green evidence at the existing seam.

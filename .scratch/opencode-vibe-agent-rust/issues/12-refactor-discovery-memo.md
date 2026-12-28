@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** blocked — every placement of an in-process discovery memo either breaks the post-settle re-discovery pinned by test/catalog.test.ts:255-272 (memo inside `discover` or `singleFlight`) or suppresses the per-trigger re-reads that docs/ARCHITECTURE.md:514-526 and docs/USAGE.md:118 document for the command, the missing-model repair and the six-hour tick (memo around the refresh); wiring those triggers as the memo's invalidations leaves nothing to suppress, because activation is already gated at src/plugin.ts:842 and the tick fires at expiry.
+**Status:** resolved — spec-flow decision on 2026-12-28 records the requested discovery memo as a no-op at every contract-preserving placement; no production change.
 
 **Kind:** refactor
 
@@ -52,3 +52,7 @@ The acceptance criterion preserves re-reads "after the TTL or an invalidation". 
 1. Amend the documented refresh contract — docs/ARCHITECTURE.md §3.7 "Refreshing" (:510-526), docs/USAGE.md:118, and the src/plugin.ts:124-131 and :847-850 comments — to define within-TTL suppression for the command, the missing-model repair and the tick, re-specifying the command's answer and the repair's guarantee. That is a contract change requiring a spec-flow decision under docs/adr/0009-migration-freeze-lift.md and docs/SEAMS.md:44-46; the lift permits the decision but does not choose among these options.
 2. Wire the command and the missing-model event as memo invalidations and re-scope the ticket to what remains — nothing, since activation is already gated and the tick fires at expiry — and record the ticket as a no-op.
 3. Re-scope the optimization to a layer whose re-read semantics are not documented contract. No such layer exists for the discovery result: src/plugin.ts:728 is its sole `discover` call site in src/.
+
+### Spec-flow decision (2026-12-28)
+
+Chose option 2: the requested memo is a no-op when every documented trigger remains an invalidation, and every suppressing placement changes pinned post-settle, command, missing-model repair, or tick behavior. The original optimization acceptance criteria are withdrawn; the refresh contract, public tests, and production code remain unchanged.

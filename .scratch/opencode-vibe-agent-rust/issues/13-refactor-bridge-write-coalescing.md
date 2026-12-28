@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** blocked — the premise does not hold at the location the ticket names (accept() serializes a fresh per-hello list built at src/acp/sessions.ts:5585/:5643-5645, so no bridge.ts-local cache can hit); the only correct realization (memoizing advertised() per session) changes wire bytes across reopen flows because its inputs are mutable between hellos (src/acp/sessions.ts:2490, :5596, :7083); and any write coalescing that defers a frame changes what bytes hit the socket when a synchronous destroy follows (src/acp/bridge.ts:433-435, :464-466) — a contract change requiring a spec-flow decision under docs/adr/0009-migration-freeze-lift.md and docs/SEAMS.md:34,:44-46.
+**Status:** resolved — spec-flow decision on 2026-12-28 rejects accept()-local memoization and write coalescing; no production change. Any Sessions-level input-keyed design requires a new spec and golden reopen evidence.
 
 **Kind:** refactor
 
@@ -53,3 +53,7 @@ Analysis only: no source or test file changed and nothing committed. Status rema
 1. Amend research/perf-bottleneck-survey.md candidate #7 to record that its premise does not hold at the code level, as candidates #3 and #6 were recorded through tickets 12 and 11.
 2. If the per-hello rebuild is worth removing, spec a `Sessions`-level memo of `advertised()` keyed on its actual inputs (the stored tools array identity, forms presence, mode, allowlist) with red/green evidence at the reopen seams (test/idle.test.ts, test/host-tools.test.ts) proving byte-identical frames across a tools change and a forms change — that design lives in src/acp/sessions.ts, not `accept()`, and touches documented §4.6 behavior, so it needs the spec flow.
 3. If write coalescing is wanted, it needs a golden-replay evidence plan at the pipe seam (the docs/SEAMS.md:32 standard) and an explicit spec-flow decision on whether write timing adjacent to destroy is contract.
+
+### Spec-flow decision (2026-12-28)
+
+Chose option 1 for survey candidate #7. The accept()-local cache cannot hit, and deferred writes can change destroy-adjacent wire bytes; the demanded red/green signal is unavailable without forbidden mocking. The original coalescing acceptance criteria are withdrawn and production code remains unchanged. Options 2 and 3 are not approved here: any Sessions-level input-keyed list memo or write-timing change needs a new spec/ticket with byte-identical golden reopen and destroy evidence.

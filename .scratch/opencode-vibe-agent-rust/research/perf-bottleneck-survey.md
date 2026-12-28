@@ -65,3 +65,7 @@ precomputed list, #3 in-process discovery memo, #6 seed render memo, #7 write
 coalescing. Contract-bound at survey time and still requiring a spec-flow decision: bridge respawn and nonce
 per open, per-model setConfigOption during discovery, session/load replay, idle
 retirement timing, inflight-marker write timing.
+
+## Decision update (2026-12-28)
+
+The ranking above is historical survey evidence, not current implementation authorization. Candidate #1 landed through ticket 10. Candidate #2 remains a contract change under ticket 14. Candidate #3 was rejected as a no-op through ticket 12; candidate #6 was rejected at the prompt-builder seam through ticket 11; candidate #7 was rejected at the named bridge seam through ticket 13. Those three decisions preserve the existing public tests and wire/refresh contracts and made no production change.
