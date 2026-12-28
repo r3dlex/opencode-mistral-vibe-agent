@@ -47,17 +47,17 @@ function run(command, args, cwd) {
 }
 
 const probe = `
-const resolved = import.meta.resolve("opencode-vibe-agent");
+const resolved = import.meta.resolve("opencode-r3dlex-mistral-acp");
 // The desktop app resolves the window entry by subpath and accepts either a plugin folder's
 // plugin.toml or a prebuilt CommonJS bundle. An exports entry that does not resolve, or one that
 // names anything else, is a surface the app reports as an error and never runs. Nothing else in the
 // release checks that.
-const gui = import.meta.resolve("opencode-vibe-agent/gui-experimental");
+const gui = import.meta.resolve("opencode-r3dlex-mistral-acp/gui-experimental");
 if (!gui.endsWith("/gui-experimental/plugin.toml")) throw new Error("the gui entry resolved to " + gui);
-const module = await import("opencode-vibe-agent");
+const module = await import("opencode-r3dlex-mistral-acp");
 const plugin = module.default;
 if (!plugin || typeof plugin !== "object") throw new Error("the package has no default export object");
-if (plugin.id !== "opencode-vibe-agent") throw new Error("plugin id is " + plugin.id);
+if (plugin.id !== "opencode-r3dlex-mistral-acp") throw new Error("plugin id is " + plugin.id);
 if (typeof plugin.effect !== "function" && typeof plugin.setup !== "function") {
   throw new Error("the plugin definition has neither an effect nor a setup function");
 }
@@ -69,19 +69,19 @@ console.log(JSON.stringify({
 }));
 `;
 
-const directory = await mkdtemp(path.join(tmpdir(), "vibe-agent-smoke-"));
+const directory = await mkdtemp(path.join(tmpdir(), "r3dlex-mistral-acp-smoke-"));
 
 try {
   await writeFile(
     path.join(directory, "package.json"),
-    `${JSON.stringify({ name: "vibe-agent-smoke", private: true, type: "module" }, null, 2)}\n`,
+    `${JSON.stringify({ name: "r3dlex-mistral-acp-smoke", private: true, type: "module" }, null, 2)}\n`,
     "utf8",
   );
 
   console.log(`smoke: installing ${artifact.filename} into ${directory}`);
   run(bun, ["add", "--no-save", artifact.tarballPath], directory);
 
-  const installed = path.join(directory, "node_modules", "opencode-vibe-agent");
+  const installed = path.join(directory, "node_modules", "opencode-r3dlex-mistral-acp");
   const required = [
     "package.json",
     "README.md",

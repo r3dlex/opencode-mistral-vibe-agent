@@ -576,12 +576,12 @@ describe("the language model's ingress", () => {
 
 describe("a failed discovery reports itself", () => {
   test("a stopped discovery says nothing, so a teardown never reads as a failure", () => {
-    const stopped = new Error("vibe-agent: discovery was stopped")
+    const stopped = new Error("r3dlex-mistral-acp: discovery was stopped")
     expect(discoveryFailureLine(stopped, true)).toBeUndefined()
   })
 
   test("a real failure carries its cleanup cause on one line", () => {
-    const error = Object.assign(new Error("vibe-agent: discovery was stopped"), {
+    const error = Object.assign(new Error("r3dlex-mistral-acp: discovery was stopped"), {
       cause: new Error("EBUSY: resource busy or locked"),
     })
     const line = discoveryFailureLine(error, false)
@@ -616,7 +616,7 @@ describe("a failed discovery reports itself", () => {
   })
 
   test("the log line is the specific line when one is named", () => {
-    const error = Object.assign(new Error("vibe-agent: the discovery child could not be closed"), {
+    const error = Object.assign(new Error("r3dlex-mistral-acp: the discovery child could not be closed"), {
       cause: new Error("EBUSY: resource busy or locked"),
     })
     expect(discoveryFailureLog(error, false)).toBe(discoveryFailureLine(error, false))
@@ -919,7 +919,7 @@ describe("the Vibe commands", () => {
   test("registerCommands adds one entry per command, as the picker lists them", async () => {
     const { domain, added } = recordingCommands()
     await Effect.runPromise(Effect.scoped(registerCommands(domain, { prompt: () => Effect.void })))
-    expect(added.map((entry) => entry.name)).toEqual(VIBE_COMMANDS.map((command) => `vibe-${command.name}`))
+    expect(added.map((entry) => entry.name)).toEqual(VIBE_COMMANDS.map((command) => `r3dlex-mistral-acp-${command.name}`))
     expect(added.map((entry) => entry.description)).toEqual(VIBE_COMMANDS.map((command) => command.description))
   })
 
@@ -929,8 +929,8 @@ describe("the Vibe commands", () => {
     const { domain, added } = recordingCommands()
     const { submitter, submitted } = recordingPrompt()
     await Effect.runPromise(Effect.scoped(registerCommands(domain, submitter)))
-    const mcp = added.find((entry) => entry.name === "vibe-mcp")
-    if (mcp === undefined) throw new Error("vibe-mcp was not registered")
+    const mcp = added.find((entry) => entry.name === "r3dlex-mistral-acp-mcp")
+    if (mcp === undefined) throw new Error("r3dlex-mistral-acp-mcp was not registered")
     await Effect.runPromise(
       mcp.execute({ sessionID: "session-1", prompt: { text: "  login flow " }, delivery: "steer" }),
     )
@@ -957,8 +957,8 @@ describe("the catalogue command", () => {
     const { submitter, submitted } = recordingPrompt()
     const { refresh, raised } = recordingRefresh({ added: ["deepseek-v4-1-flash-1017"], removed: ["zai-glm-5-3-flash"] })
     await Effect.runPromise(Effect.scoped(registerCommands(domain, submitter, refresh)))
-    const entry = added.find((command) => command.name === "vibe-refresh-models")
-    if (entry === undefined) throw new Error("vibe-refresh-models was not registered")
+    const entry = added.find((command) => command.name === "r3dlex-mistral-acp-refresh-models")
+    if (entry === undefined) throw new Error("r3dlex-mistral-acp-refresh-models was not registered")
     await Effect.runPromise(entry.execute({ sessionID: "session-1", prompt: { text: "   " }, delivery: "steer" }))
     expect(submitted).toEqual([])
     expect(raised).toEqual([
@@ -981,8 +981,8 @@ describe("the catalogue command", () => {
       const { domain, added } = recordingCommands()
       const { refresh, raised } = recordingRefresh(diff)
       await Effect.runPromise(Effect.scoped(registerCommands(domain, { prompt: () => Effect.void }, refresh)))
-      const entry = added.find((command) => command.name === "vibe-refresh-models")
-      if (entry === undefined) throw new Error("vibe-refresh-models was not registered")
+      const entry = added.find((command) => command.name === "r3dlex-mistral-acp-refresh-models")
+      if (entry === undefined) throw new Error("r3dlex-mistral-acp-refresh-models was not registered")
       await Effect.runPromise(entry.execute({ sessionID: "session-1", prompt: { text: "" }, delivery: "steer" }))
       expect(raised, description).toEqual([expected])
     }
@@ -1009,8 +1009,8 @@ describe("the catalogue command", () => {
         ),
       ),
     )
-    const entry = added.find((command) => command.name === "vibe-refresh-models")
-    if (entry === undefined) throw new Error("vibe-refresh-models was not registered")
+    const entry = added.find((command) => command.name === "r3dlex-mistral-acp-refresh-models")
+    if (entry === undefined) throw new Error("r3dlex-mistral-acp-refresh-models was not registered")
     const run = () =>
       Effect.runPromise(entry.execute({ sessionID: "session-1", prompt: { text: "" }, delivery: "steer" }))
     await run()
@@ -1022,7 +1022,7 @@ describe("the catalogue command", () => {
     notifier.notify("error", "discovery.failed stopped")
     diff = { added: [], removed: [], failure: "discovery.failed stopped" }
     await run()
-    expect(lines).toEqual(["[vibe-agent] discovery.failed stopped"])
+    expect(lines).toEqual(["[r3dlex-mistral-acp] discovery.failed stopped"])
     expect(published.slice(2)).toEqual(["discovery.failed stopped", "discovery.failed stopped"])
   })
 })
@@ -1043,18 +1043,18 @@ describe("the inbox subscription", () => {
 })
 
 describe("the missing-model trigger", () => {
-  test("only an error naming a `vibe-agent` model this host does not publish starts a refresh", () => {
+  test("only an error naming a `r3dlex-mistral-acp` model this host does not publish starts a refresh", () => {
     // The request that failed cannot be saved: `SessionRunnerModel.select` refuses a model
     // its provider does not list before this plugin is called at all (§3.7). What the error
     // buys is the resend — and only for this provider, because another provider's
     // unavailable model is not a catalogue this plugin can refresh.
-    expect(missingModel("Model unavailable: vibe-agent/deepseek-v4-1-flash-1017")).toBe(true)
+    expect(missingModel("Model unavailable: r3dlex-mistral-acp/deepseek-v4-1-flash-1017")).toBe(true)
     for (const message of [
       "Model unavailable: openai/gpt-5",
-      "Model unavailable: vibe-agent/",
-      "Model unavailable: vibe-agentx/deepseek-v4-1-flash-1017",
+      "Model unavailable: r3dlex-mistral-acp/",
+      "Model unavailable: r3dlex-mistral-acpx/deepseek-v4-1-flash-1017",
       "Model unavailable: azure-cognitive-services/gpt-4. This provider has been deprecated; use azure/gpt-4 instead.",
-      "rate limit reached for vibe-agent/deepseek-v4-1-flash-1017",
+      "rate limit reached for r3dlex-mistral-acp/deepseek-v4-1-flash-1017",
       "",
     ]) {
       expect(missingModel(message), String(message)).toBe(false)
@@ -1218,7 +1218,7 @@ describe("the host-tool wiring", () => {
       'the "hostTools" option turns the bridge off',
     )
     expect(bridgeUnavailable({ mode: "default" }, wireBridge({ mode: "default" }, undefined, SCRIPT))).toBe(
-      "no JavaScript runtime was found to run it; set the plugin option `bridgeBinary`, or put `node` on PATH",
+      "no JavaScript runtime was found to run it; set `bridgeBinary` in r3dlex-mistral-acp.json, or put `node` on PATH",
     )
     expect(bridgeUnavailable({ mode: "default" }, wireBridge({ mode: "default" }, "C:/node/node.exe", SCRIPT))).toBeUndefined()
   })
@@ -1236,7 +1236,7 @@ describe("the placeholder a resolution failure registers", () => {
   const OUTDATED = {
     reason: "outdated" as const,
     version: "3.1.4",
-    error: "vibe-agent: the runtime at C:/x/vibe-acp.exe reports version 3.1.4",
+    error: "r3dlex-mistral-acp: the runtime at C:/x/vibe-acp.exe reports version 3.1.4",
   }
 
   test("exactly one model, and its name says what happened", () => {
@@ -1247,7 +1247,7 @@ describe("the placeholder a resolution failure registers", () => {
     expect(models[0]!.name).toContain("too old")
     // No variants: there is nothing to select a reasoning level on.
     expect(models[0]!.thinking).toEqual([])
-    const missing = placeholders({ reason: "missing", error: "vibe-agent: no runtime" })
+    const missing = placeholders({ reason: "missing", error: "r3dlex-mistral-acp: no runtime" })
     expect(missing[0]!.id).toBe(VIBE_NOT_INSTALLED)
     expect(missing[0]!.name).toContain("not installed")
   })

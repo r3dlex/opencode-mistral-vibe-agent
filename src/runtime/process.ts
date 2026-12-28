@@ -77,19 +77,19 @@ interface Registration {
   teardown?: Promise<Teardown>
 }
 
-// Both keys keep the spelling they were introduced with — `opencode.vibe-agent.…`, from before
-// the plugin id became `opencode-vibe-agent` — because they name globals, not this package. A
-// hot re-import loads this module again in the same process and must find the registry the
-// previous activation wrote: renaming a key would leave it with an empty map and every live
-// child unowned — the exit hook, a second `Sessions` and `stopAll` all read these. A key is not
-// a name anyone resolves; it is the identity a re-import has to land on, so it does not move
-// with the plugin id.
-const REGISTRY = Symbol.for("opencode.vibe-agent.children")
+// Both keys name globals, not this package: a hot re-import loads this module again in the
+// same process and must find the registry the previous activation wrote —
+// renaming a key
+// would leave it with an empty map and every live child unowned — the exit hook, a second
+// `Sessions` and `stopAll` all read these. They sit in this plugin's own namespace because
+// Symbol.for is process-wide: shared with the upstream plugin's keys, one plugin's
+// `stopAll` would stop the other plugin's children.
+const REGISTRY = Symbol.for("opencode.r3dlex-mistral-acp.children")
 type Registry = Map<ChildProcess, Registration>
 const registry: Registry = ((Object(globalThis) as Record<symbol, unknown>)[REGISTRY] ??= new Map()) as Registry
 /** Children whose tree was already released; a repeated stop is a no-op. */
 const settled: WeakSet<ChildProcess> = ((Object(globalThis) as Record<symbol, unknown>)[
-  Symbol.for("opencode.vibe-agent.settled")
+  Symbol.for("opencode.r3dlex-mistral-acp.settled")
 ] ??= new WeakSet()) as WeakSet<ChildProcess>
 let exitHook = false
 
@@ -302,7 +302,7 @@ export function spawn(input: SpawnInput, seam: SpawnSeam = {}): Spawned {
   // A directory that is not there cannot host the child. Refusing it here names the
   // directory, where the asynchronous spawn failure names only the executable (§2.4).
   if (!existsDirectory(input.cwd)) {
-    throw new Error(`vibe-agent: the directory ${input.cwd} does not exist, so vibe-acp cannot be started there`)
+    throw new Error(`r3dlex-mistral-acp: the directory ${input.cwd} does not exist, so vibe-acp cannot be started there`)
   }
   const child = nodeSpawn(input.binary, [...(input.args ?? [])], {
     cwd: input.cwd,
@@ -336,14 +336,14 @@ export function spawn(input: SpawnInput, seam: SpawnSeam = {}): Spawned {
   } catch (error) {
     job = undefined
     killRoot(child)
-    throw new ContainmentError("vibe-agent: the Windows Job Object could not be created or assigned", {
+    throw new ContainmentError("r3dlex-mistral-acp: the Windows Job Object could not be created or assigned", {
       cause: error,
     })
   }
   if (!job) {
     killRoot(child)
     throw new ContainmentError(
-      "vibe-agent: this build cannot contain a Vibe child in a Windows Job Object " +
+      "r3dlex-mistral-acp: this build cannot contain a Vibe child in a Windows Job Object " +
         "(Bun FFI, CreateJobObjectW or AssignProcessToJobObject failed, or a parent job refuses nesting), " +
         "so the provider refuses to run. " +
         '`containment: "taskkill"` is the opt-in that starts the child without a job, and it gives up ' +

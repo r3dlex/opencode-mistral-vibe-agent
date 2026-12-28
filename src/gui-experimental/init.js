@@ -18,14 +18,14 @@
 const plugin = require("@opencode/plugin")
 
 /** The id the server part registers its rpc under, and the bus prefix its events carry. */
-const PLUGIN_ID = "opencode-vibe-agent"
+const PLUGIN_ID = "opencode-r3dlex-mistral-acp"
 const NOTICE_EVENT = `rpc.${PLUGIN_ID}.notice`
 
 /** The three things a notice can be. */
 const LEVELS = ["info", "warning", "error"]
 
 /** The title a notice carries when it does not bring one. */
-const TITLE = "Vibe Agent"
+const TITLE = "Mistral ACP"
 
 /** How long a toast stays up, in seconds: the unit this host takes. An error holds longer. */
 const DURATION = { warning: 8, error: 20 }

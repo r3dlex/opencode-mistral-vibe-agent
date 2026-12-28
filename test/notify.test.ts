@@ -35,7 +35,7 @@ describe("one notice", () => {
   test("it logs the message under the plugin's own marker", () => {
     const { lines, notifier } = rig()
     expect(notifier.notify("warning", "hostTools.disabled no JavaScript runtime")).toBe(true)
-    expect(lines).toEqual(["[vibe-agent] hostTools.disabled no JavaScript runtime"])
+    expect(lines).toEqual(["[r3dlex-mistral-acp] hostTools.disabled no JavaScript runtime"])
   })
 
   test("it reaches the surface as the toast the host takes", () => {
@@ -75,10 +75,10 @@ describe("one notice", () => {
     // a report is grepped by. One accepted notice, two readings, and the dedupe key is the
     // sentence both surfaces show.
     const { lines, shown, sunk, notifier } = rig()
-    notifier.notify("error", "vibe-agent: no runtime was found", { line: "runtime.placeholder vibe-agent: no runtime was found" })
-    expect(lines).toEqual(["[vibe-agent] runtime.placeholder vibe-agent: no runtime was found"])
-    expect(shown[0]?.message).toBe("vibe-agent: no runtime was found")
-    expect(sunk[0]?.message).toBe("vibe-agent: no runtime was found")
+    notifier.notify("error", "r3dlex-mistral-acp: no runtime was found", { line: "runtime.placeholder r3dlex-mistral-acp: no runtime was found" })
+    expect(lines).toEqual(["[r3dlex-mistral-acp] runtime.placeholder r3dlex-mistral-acp: no runtime was found"])
+    expect(shown[0]?.message).toBe("r3dlex-mistral-acp: no runtime was found")
+    expect(sunk[0]?.message).toBe("r3dlex-mistral-acp: no runtime was found")
   })
 })
 
@@ -91,7 +91,7 @@ describe("the sink", () => {
     })
     notifier.notify("warning", "catalog.empty discovery returned no models")
     expect(order).toEqual([
-      "log [vibe-agent] catalog.empty discovery returned no models",
+      "log [r3dlex-mistral-acp] catalog.empty discovery returned no models",
       "sink catalog.empty discovery returned no models",
     ])
   })
@@ -173,7 +173,7 @@ describe("a surface that fails", () => {
       },
     })
     expect(notifier.notify("error", "runtime.placeholder no runtime found")).toBe(true)
-    expect(lines).toEqual(["[vibe-agent] runtime.placeholder no runtime found"])
+    expect(lines).toEqual(["[r3dlex-mistral-acp] runtime.placeholder no runtime found"])
   })
 
   test("a sink that throws costs the log line and the toast nothing either", () => {
@@ -215,8 +215,8 @@ describe("a notice another process already wrote", () => {
     // the same failure. The dedupe key is the notice itself, so the second reading of one
     // problem is dropped instead of toasting it again in different words.
     const { shown, notifier } = rig()
-    notifier.notify("error", "vibe-agent: no runtime was found")
-    notifier.show(notice("error", "vibe-agent: no runtime was found", 1))
+    notifier.notify("error", "r3dlex-mistral-acp: no runtime was found")
+    notifier.show(notice("error", "r3dlex-mistral-acp: no runtime was found", 1))
     expect(shown).toHaveLength(1)
   })
 

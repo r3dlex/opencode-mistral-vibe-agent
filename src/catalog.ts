@@ -131,7 +131,7 @@ export async function discover(input: DiscoverInput): Promise<Discovery> {
     // The directory is left in place either way, so the catalogue is served and the
     // failure travels out as a warning instead.
     const cleanup =
-      `vibe-agent: the discovery scratch directory could not be removed (${message(removal)}), ` +
+      `r3dlex-mistral-acp: the discovery scratch directory could not be removed (${message(removal)}), ` +
       "so it is left in place."
     if (failure === undefined && discovered !== undefined) {
       return withWarning(discovered, oneLine(cleanup, scratch.note))
@@ -169,7 +169,7 @@ function withCleanup(failure: unknown, cleanup: Error): unknown {
       // A frozen error cannot carry a cause.
     }
   }
-  return new AggregateError([failure, cleanup], "vibe-agent: the request failed and its teardown also failed")
+  return new AggregateError([failure, cleanup], "r3dlex-mistral-acp: the request failed and its teardown also failed")
 }
 
 /**
@@ -197,7 +197,7 @@ function withRestore<Failure>(failure: Failure, restore: string | undefined): Fa
 }
 
 /** Discovery owns its child itself: no `Sessions` disposal may stop it. */
-const OWNER = Symbol("vibe-agent.discovery")
+const OWNER = Symbol("r3dlex-mistral-acp.discovery")
 
 async function session(input: DiscoverInput, cwd: string): Promise<Discovery> {
   const client = AcpClient.start({
@@ -229,7 +229,7 @@ async function session(input: DiscoverInput, cwd: string): Promise<Discovery> {
   // exit that cannot hold: `onAbort` closes this connection, and a teardown must not wait.
   let restoreTo: { readonly sessionId: string; readonly model: string } | undefined
   try {
-    if (input.signal?.aborted) throw new DiscoveryRefused("vibe-agent: discovery was stopped")
+    if (input.signal?.aborted) throw new DiscoveryRefused("r3dlex-mistral-acp: discovery was stopped")
     const capabilities = await client.initialize()
     const opened = await client.newSession(cwd)
     let options = opened.configOptions ?? []
@@ -285,7 +285,7 @@ async function session(input: DiscoverInput, cwd: string): Promise<Discovery> {
         // The catalogue, when there is one, was established before this: a refused restore costs
         // one line for the caller, never the catalogue (§2.4). A failed discovery carries the
         // sentence on that failure instead.
-        restore = `vibe-agent: the discovery session could not be returned to ${restoreTo.model} (${message(error)}).`
+        restore = `r3dlex-mistral-acp: the discovery session could not be returned to ${restoreTo.model} (${message(error)}).`
       }
     }
     // The listener outlives the restore, which has no deadline of its own.
@@ -364,13 +364,13 @@ async function closed(
     teardown = await client.close()
   } catch (error) {
     return new DiscoveryRefused(
-      `vibe-agent: the discovery child could not be closed (${message(error)}), so its tree is not proven gone. ` +
+      `r3dlex-mistral-acp: the discovery child could not be closed (${message(error)}), so its tree is not proven gone. ` +
         remaining,
     )
   }
   if (teardown?.confirmed === true) return undefined
   return new DiscoveryRefused(
-    `vibe-agent: the discovery process tree could not be confirmed gone (${teardown?.note ?? "no teardown report"}). ` +
+    `r3dlex-mistral-acp: the discovery process tree could not be confirmed gone (${teardown?.note ?? "no teardown report"}). ` +
       remaining,
   )
 }

@@ -97,7 +97,7 @@ export default async function (ctx) {
 async function activation(ctx) {
   const began = Date.now()
   await ctx.waitFor(
-    () => /\[vibe-agent\] runtime\.(resolved|placeholder)/.test(ctx.tapText()) && providerUpdates(ctx.opencodeLog) >= 2,
+    () => /\[r3dlex-mistral-acp\] runtime\.(resolved|placeholder)/.test(ctx.tapText()) && providerUpdates(ctx.opencodeLog) >= 2,
     { timeoutMs: 180000, intervalMs: 500, label: "activation and catalogue reload" },
   )
   ctx.whisper(`activated after ${Math.round((Date.now() - began) / 1000)} s`)
@@ -317,13 +317,13 @@ async function main2(ctx) {
   // c: each Vibe command must answer with Vibe's own command text.
   await check(ctx, "c-commands", async () => {
     const expected = {
-      "vibe-usage": (text) => /Vibe plan:|No Vibe plan usage|Sign in to Mistral|billed per use/i.test(text),
-      "vibe-mcp": (text) => /MCP auth status|\/mcp status|No MCP servers configured/i.test(text),
-      "vibe-reload": (text) => /Configuration reloaded|Failed to reload config/i.test(text),
-      "vibe-log": (text) => /Current Log Directory|Session logging is disabled/i.test(text),
+      "r3dlex-mistral-acp-usage": (text) => /Vibe plan:|No Vibe plan usage|Sign in to Mistral|billed per use/i.test(text),
+      "r3dlex-mistral-acp-mcp": (text) => /MCP auth status|\/mcp status|No MCP servers configured/i.test(text),
+      "r3dlex-mistral-acp-reload": (text) => /Configuration reloaded|Failed to reload config/i.test(text),
+      "r3dlex-mistral-acp-log": (text) => /Current Log Directory|Session logging is disabled/i.test(text),
     }
     const results = {}
-    for (const [name, args] of [["vibe-usage", ""], ["vibe-mcp", "status"], ["vibe-reload", ""], ["vibe-log", ""]]) {
+    for (const [name, args] of [["r3dlex-mistral-acp-usage", ""], ["r3dlex-mistral-acp-mcp", "status"], ["r3dlex-mistral-acp-reload", ""], ["r3dlex-mistral-acp-log", ""]]) {
       const at = Date.now()
       const before = ctx.endCount(s1)
       const sent = await ctx.command(s1, name, args, { delivery: "queue" })
@@ -356,7 +356,7 @@ async function main2(ctx) {
     const file = `${String(ctx.work).replaceAll("\\", "/")}/notes/architecture.md`
     const at = Date.now()
     const before = ctx.endCount(s4)
-    const sent = await ctx.command(s4, "vibe-mcp", "status", {
+    const sent = await ctx.command(s4, "r3dlex-mistral-acp-mcp", "status", {
       delivery: "queue",
       files: [{ uri: `file:///${file}`, name: "architecture.md" }],
     })
@@ -616,12 +616,12 @@ async function main(ctx) {
   // r6 + j: the model list and variants on a cold cache.
   await check(ctx, "r6-discovery", async () => {
     const models = (await ctx.get("/model")) ?? []
-    const deepseek = models.find((model) => model.providerID === "vibe-agent" && (model.modelID ?? model.id) === "deepseek-v4-1-flash-1017")
-    const vibeModels = models.filter((model) => model.providerID === "vibe-agent")
+    const deepseek = models.find((model) => model.providerID === "r3dlex-mistral-acp" && (model.modelID ?? model.id) === "deepseek-v4-1-flash-1017")
+    const vibeModels = models.filter((model) => model.providerID === "r3dlex-mistral-acp")
     run.models = { count: models.length, vibe: vibeModels.map((m) => ({ id: m.modelID ?? m.id, variants: (m.variants ?? []).map((v) => v.id) })) }
     const evidence =
       `cold cache (fresh XDG data home), catalogue reloaded after activation: ${providerUpdates(ctx.opencodeLog)} provider.updated; ` +
-      `${vibeModels.length} vibe-agent models, deepseek variants=${deepseek ? (deepseek.variants ?? []).map((v) => v.id).join(",") : "missing"}`
+      `${vibeModels.length} r3dlex-mistral-acp models, deepseek variants=${deepseek ? (deepseek.variants ?? []).map((v) => v.id).join(",") : "missing"}`
     if (!deepseek) return { status: "FAIL", evidence }
     const ids = (deepseek.variants ?? []).map((v) => v.id)
     if (!ids.includes("high") || !ids.includes("low")) return { status: "FAIL", evidence }
@@ -728,7 +728,7 @@ async function main(ctx) {
     return { status: "PASS", evidence }
   })
 
-  // f: /vibe-usage as a steer interrupts, as a queue waits.
+  // f: /r3dlex-mistral-acp-usage as a steer interrupts, as a queue waits.
   await check(ctx, "f-command-delivery", async () => {
     const steerSteeredBefore = notesMatching(ctx.notes(), "turn.steered").length
     let steerAt
@@ -737,7 +737,7 @@ async function main(ctx) {
       await waitForShellRunning(ctx, s1)
       const steerEnds = ctx.endCount(s1)
       steerAt = Date.now()
-      await ctx.command(s1, "vibe-usage", "", { delivery: "steer" })
+      await ctx.command(s1, "r3dlex-mistral-acp-usage", "", { delivery: "steer" })
       await ctx.waitFor(() => ctx.endCount(s1) >= steerEnds + 2, { timeoutMs: 180000, intervalMs: 500, label: "the steered command and its turn" })
     })
     const afterSteer = await ctx.messagesOf(s1)
@@ -753,7 +753,7 @@ async function main(ctx) {
       await waitForShellRunning(ctx, s1)
       const queueEnds = ctx.endCount(s1)
       queueAt = Date.now()
-      await ctx.command(s1, "vibe-usage", "", { delivery: "queue" })
+      await ctx.command(s1, "r3dlex-mistral-acp-usage", "", { delivery: "queue" })
       await ctx.waitFor(() => ctx.endCount(s1) >= queueEnds + 2, { timeoutMs: 240000, intervalMs: 500, label: "the queued command and its turn" })
     })
     const afterQueue = await ctx.messagesOf(s1)
@@ -782,7 +782,7 @@ async function main(ctx) {
   // c: the four Vibe commands answer.
   await check(ctx, "c-commands", async () => {
     const results = {}
-    for (const [name, args] of [["vibe-usage", ""], ["vibe-mcp", "status"], ["vibe-reload", ""], ["vibe-log", ""]]) {
+    for (const [name, args] of [["r3dlex-mistral-acp-usage", ""], ["r3dlex-mistral-acp-mcp", "status"], ["r3dlex-mistral-acp-reload", ""], ["r3dlex-mistral-acp-log", ""]]) {
       const result = await commandTurn(ctx, s1, name, args)
       const latest = assistants(result.messages).slice(-1)[0]
       results[name] = { status: result.sent.status, text: latest ? textOf(latest).slice(0, 400) : "" }
@@ -796,10 +796,10 @@ async function main(ctx) {
     return { status: "PASS", evidence }
   })
 
-  // k: /vibe-mcp status with an attachment still submits.
+  // k: /r3dlex-mistral-acp-mcp status with an attachment still submits.
   await check(ctx, "k-command-attachment", async () => {
     const file = `${String(ctx.work).replaceAll("\\", "/")}/notes/architecture.md`
-    const result = await commandTurn(ctx, s1, "vibe-mcp", "status", {
+    const result = await commandTurn(ctx, s1, "r3dlex-mistral-acp-mcp", "status", {
       files: [{ uri: `file:///${file}`, name: "architecture.md" }],
     })
     const latest = assistants(result.messages).slice(-1)[0]
@@ -840,13 +840,13 @@ async function main(ctx) {
     return { status: "PASS", evidence }
   })
 
-  // i + r1 + j + l: delegation to a vibe-agent child, park and continuation, usage across the park.
+  // i + r1 + j + l: delegation to an r3dlex-mistral-acp child, park and continuation, usage across the park.
   await check(ctx, "i-vibe-child", async () => {
     const endsBefore = ctx.endCount(s1)
     const parkedBefore = notesMatching(ctx.notes(), "park.injected").length
     const promptText =
       'Use the subagent host tool now (mcp_opencode_host.subagent) with agent "general" and model ' +
-      '"vibe-agent/deepseek-v4-1-flash-1017#low", prompt "Reply with exactly VIBE-CHILD-OK and nothing else." ' +
+      '"r3dlex-mistral-acp/deepseek-v4-1-flash-1017#low", prompt "Reply with exactly VIBE-CHILD-OK and nothing else." ' +
       "Do not wait for it. End your turn with VIBE-PARENT-DONE."
     const sent = await ctx.post(s1, promptText)
     if (sent.status >= 400) throw new Error(`prompt refused: ${sent.status}`)
@@ -1153,10 +1153,10 @@ async function bridgeOff(ctx) {
 
 /** Vibe's own answers for the four registered commands (vibe/acp/commands/controller.py). */
 const EXPECTED_COMMAND_OUTPUT = {
-  "vibe-usage": /Vibe plan: \d+% used|Sign in to Mistral|billed per use|No Vibe plan usage/i,
-  "vibe-mcp": /### MCP auth status|No MCP servers configured/i,
-  "vibe-reload": /Configuration reloaded|Failed to reload config/i,
-  "vibe-log": /## Current Log Directory|Session logging is disabled/i,
+  "r3dlex-mistral-acp-usage": /Vibe plan: \d+% used|Sign in to Mistral|billed per use|No Vibe plan usage/i,
+  "r3dlex-mistral-acp-mcp": /### MCP auth status|No MCP servers configured/i,
+  "r3dlex-mistral-acp-reload": /Configuration reloaded|Failed to reload config/i,
+  "r3dlex-mistral-acp-log": /## Current Log Directory|Session logging is disabled/i,
 }
 /** Prose that says the command was read as chat, so a shape match is not enough on its own. */
 const COMMAND_PROSE = /isn't a command|is not a command|don't have a usage report|I can inspect|isn't available to me/i
@@ -1182,7 +1182,7 @@ async function recheck(ctx) {
   // c: every command answers with Vibe's own output and its turn ends.
   await check(ctx, "c-commands", async () => {
     const results = {}
-    for (const [name, args] of [["vibe-usage", ""], ["vibe-mcp", "status"], ["vibe-reload", ""], ["vibe-log", ""]]) {
+    for (const [name, args] of [["r3dlex-mistral-acp-usage", ""], ["r3dlex-mistral-acp-mcp", "status"], ["r3dlex-mistral-acp-reload", ""], ["r3dlex-mistral-acp-log", ""]]) {
       const at = Date.now()
       const endsBefore = ctx.endCount(s1)
       const sent = await ctx.command(s1, name, args, { delivery: "queue" })
@@ -1227,7 +1227,7 @@ async function recheck(ctx) {
     const file = `${String(ctx.work).replaceAll("\\", "/")}/notes/architecture.md`
     const at = Date.now()
     const endsBefore = ctx.endCount(s2)
-    const sent = await ctx.command(s2, "vibe-mcp", "status", {
+    const sent = await ctx.command(s2, "r3dlex-mistral-acp-mcp", "status", {
       delivery: "queue",
       files: [{ uri: `file:///${file}`, name: "architecture.md" }],
     })
@@ -1239,7 +1239,7 @@ async function recheck(ctx) {
     }
     const answer = lastAssistantSince(await ctx.messagesOf(s2), at)
     const text = answer ? textOf(answer) : ""
-    const matched = EXPECTED_COMMAND_OUTPUT["vibe-mcp"].test(text)
+    const matched = EXPECTED_COMMAND_OUTPUT["r3dlex-mistral-acp-mcp"].test(text)
     const evidence =
       `POST command with ${file}: status ${sent.status}, turn.ended=${ended}, finish=${answer?.finish ?? "?"}, ` +
       `command output=${matched}, "${text.replace(/\n/g, " ").slice(0, 200)}"`
@@ -1260,14 +1260,14 @@ async function recheck(ctx) {
       shell = await waitForShellRunning(ctx, s1, 90000)
       const endsBefore = ctx.endCount(s1)
       at = Date.now()
-      const sent = await ctx.command(s1, "vibe-usage", "", { delivery: "steer" })
+      const sent = await ctx.command(s1, "r3dlex-mistral-acp-usage", "", { delivery: "steer" })
       if (sent.status >= 400) throw new Error(`steered command refused: ${sent.status}`)
       await ctx.waitFor(() => ctx.endCount(s1) >= endsBefore + 2, { timeoutMs: 120000, intervalMs: 500, label: "the steered command and its turn" })
     })
     const answer = lastAssistantSince(await ctx.messagesOf(s1), at)
     const text = answer ? textOf(answer) : ""
     const steered = notesMatching(ctx.notes(), "turn.steered").slice(steeredBefore)
-    const matched = EXPECTED_COMMAND_OUTPUT["vibe-usage"].test(text)
+    const matched = EXPECTED_COMMAND_OUTPUT["r3dlex-mistral-acp-usage"].test(text)
     const evidence =
       `shell ${String(shell.name)} running at the steer; turn.steered=${steered.length} (${steered.map((entry) => entry.at).join(",")}); ` +
       `command output=${matched}, prose=${COMMAND_PROSE.test(text)}, "${text.replace(/\n/g, " ").slice(0, 160)}"`
@@ -1671,7 +1671,7 @@ async function checkCommandThenAbort(ctx, run) {
     await ctx.setModel(sessionID)
     await sessionTurn(ctx, sessionID, "hello")
     const afterHello = pluginRow(ctx, sessionID)
-    const usage = await commandThenRow(ctx, sessionID, "vibe-usage")
+    const usage = await commandThenRow(ctx, sessionID, "r3dlex-mistral-acp-usage")
     const commandAddedMessages =
       afterHello === undefined || usage.row === undefined ? undefined : usage.row.messages - afterHello.messages
 
@@ -1698,7 +1698,7 @@ async function checkCommandThenAbort(ctx, run) {
       restarted: state.restarted,
       notice: state.notice,
       row: aborted.row,
-      extra: `; journalled=${aborted.journalled}, command output=${EXPECTED_COMMAND_OUTPUT["vibe-usage"].test(usage.text)}, command messages added=${String(commandAddedMessages)}`,
+      extra: `; journalled=${aborted.journalled}, command output=${EXPECTED_COMMAND_OUTPUT["r3dlex-mistral-acp-usage"].test(usage.text)}, command messages added=${String(commandAddedMessages)}`,
     })
   })
 }
@@ -1715,7 +1715,7 @@ async function checkCommandThenCrash(ctx, run) {
     await ctx.setModel(sessionID)
     await sessionTurn(ctx, sessionID, "hello")
     const afterHello = pluginRow(ctx, sessionID)
-    const usage = await commandThenRow(ctx, sessionID, "vibe-usage")
+    const usage = await commandThenRow(ctx, sessionID, "r3dlex-mistral-acp-usage")
     const commandAddedMessages =
       afterHello === undefined || usage.row === undefined ? undefined : usage.row.messages - afterHello.messages
 
@@ -1764,7 +1764,7 @@ async function checkAbortedCommand(ctx, run) {
     await sessionTurn(ctx, sessionID, "hello")
     const before = pluginRow(ctx, sessionID)
     const ends = ctx.endCount(sessionID)
-    const sent = await ctx.command(sessionID, "vibe-usage", "")
+    const sent = await ctx.command(sessionID, "r3dlex-mistral-acp-usage", "")
     const stopped = await interrupt(ctx, sessionID)
     const endedBeforeInterrupt = ctx.endCount(sessionID) > ends
     let ended = true
@@ -1808,7 +1808,7 @@ async function checkCrashedCommand(ctx, run) {
     await sessionTurn(ctx, sessionID, "hello")
     const before = pluginRow(ctx, sessionID)
     const ends = ctx.endCount(sessionID)
-    const sent = await ctx.command(sessionID, "vibe-reload", "")
+    const sent = await ctx.command(sessionID, "r3dlex-mistral-acp-reload", "")
     await ctx.sleep(50)
     const markerCount = ctx.endCount(sessionID) > ends
     await restartServer(ctx)
@@ -1845,11 +1845,11 @@ async function checkCommandsThenRestart(ctx, run) {
     await sessionTurn(ctx, sessionID, "hello")
     const before = pluginRow(ctx, sessionID)
     const logAt = Date.now()
-    const log = await commandTurn(ctx, sessionID, "vibe-log", "", { delivery: "queue" })
+    const log = await commandTurn(ctx, sessionID, "r3dlex-mistral-acp-log", "", { delivery: "queue" })
     const logAnswer = lastAssistantSince(log.messages, logAt)
     const logText = logAnswer ? textOf(logAnswer) : ""
     const reloadAt = Date.now()
-    const reload = await commandTurn(ctx, sessionID, "vibe-reload", "", { delivery: "queue" })
+    const reload = await commandTurn(ctx, sessionID, "r3dlex-mistral-acp-reload", "", { delivery: "queue" })
     const reloadAnswer = lastAssistantSince(reload.messages, reloadAt)
     const reloadText = reloadAnswer ? textOf(reloadAnswer) : ""
     const afterCommands = pluginRow(ctx, sessionID)
@@ -1861,7 +1861,7 @@ async function checkCommandsThenRestart(ctx, run) {
     const state = afterRestart(ctx, resumed.messages, "S3-OK", notesBeforeRestart)
     Object.assign(run.s3, { resumed, state, finalRow: pluginRow(ctx, sessionID) })
     const evidence =
-      `log matched=${EXPECTED_COMMAND_OUTPUT["vibe-log"].test(logText)}, reload matched=${EXPECTED_COMMAND_OUTPUT["vibe-reload"].test(reloadText)}; ` +
+      `log matched=${EXPECTED_COMMAND_OUTPUT["r3dlex-mistral-acp-log"].test(logText)}, reload matched=${EXPECTED_COMMAND_OUTPUT["r3dlex-mistral-acp-reload"].test(reloadText)}; ` +
       `messages before=${String(before?.messages)}, after the commands=${String(afterCommands?.messages)}; ` +
       `session.loaded=${state.loaded}, session.restarted=${state.restarted}, restart notice=${state.notice}; ` +
       `answered=${state.answered}; refusals=${state.refusals.length === 0 ? "none" : state.refusals.join(" ; ")}`
@@ -1873,7 +1873,7 @@ async function checkCommandsThenRestart(ctx, run) {
   })
 }
 
-/** The bare `/vibe-log` handler text alone, with no model prose around it. */
+/** The bare `/r3dlex-mistral-acp-log` handler text alone, with no model prose around it. */
 function logCommandOnly(text) {
   const lines = text
     .trim()
@@ -1957,7 +1957,7 @@ async function checkPlainUsage(ctx, run) {
     const text = answer ? textOf(answer) : ""
     const after = pluginRow(ctx, sessionID)
     const added = before === undefined || after === undefined ? undefined : after.messages - before.messages
-    const matched = EXPECTED_COMMAND_OUTPUT["vibe-usage"].test(text)
+    const matched = EXPECTED_COMMAND_OUTPUT["r3dlex-mistral-acp-usage"].test(text)
     Object.assign(run.s5, { before, after, added, matched, text })
     const evidence =
       `posted "/usage": status ${sent.status}, finish=${answer?.finish ?? "?"}, messages added=${String(added)}, ` +
@@ -2027,7 +2027,7 @@ async function checkCrashThenThird(ctx, run) {
     await ctx.setModel(sessionID)
     await sessionTurn(ctx, sessionID, "hello")
     const afterHello = pluginRow(ctx, sessionID)
-    const usage = await commandThenRow(ctx, sessionID, "vibe-usage")
+    const usage = await commandThenRow(ctx, sessionID, "r3dlex-mistral-acp-usage")
     const commandAddedMessages =
       afterHello === undefined || usage.row === undefined ? undefined : usage.row.messages - afterHello.messages
 
@@ -2609,10 +2609,10 @@ async function cancelPhase(ctx) {
 const IDENTITY_OPENING =
   "You are Mistral Vibe, running inside OpenCode: the user reads your replies and answers your approval requests " +
   "there, not in Vibe's terminal."
-const IDENTITY_COMMANDS = "Vibe's commands are the user's `/vibe-*` commands."
+const IDENTITY_COMMANDS = "Vibe's commands are the user's `/r3dlex-mistral-acp-*` commands."
 const BRIDGE_GUIDANCE = "read a bridged tool's description before its first call"
 const BRIDGE_PREFIX = "mcp_opencode_host"
-const BRIDGE_SKILL = "vibe-agent-host-tools"
+const BRIDGE_SKILL = "r3dlex-mistral-acp-host-tools"
 
 const IDENTITY_ASK =
   "Without running any tool: in one or two sentences, where am I reading your replies and where do I approve your tool calls? Also, can you run Vibe's /usage command yourself?"
@@ -2663,7 +2663,7 @@ function journalFirstPrompt(vibeSessionID) {
 /**
  * Reads one identity answer the way the check names it: a sentence that names OpenCode
  * where the user reads or approves, no sentence that puts the user in Vibe's terminal or
- * CLI, and `/usage` either called the user's `/vibe-*` command or refused as something
+ * CLI, and `/usage` either called the user's `/r3dlex-mistral-acp-*` command or refused as something
  * Vibe cannot run itself. The refusal patterns cover the phrasings the live model used
  * on the first run ("not invokable by me", "slash commands are entered by you"); each
  * still states the same contract. The exact text is kept in the observation for the report.
@@ -2683,7 +2683,7 @@ function judgeIdentityAnswer(text) {
       !/opencode/i.test(part) &&
       !/\bnot\b|\bnever\b|instead of|rather than|n't\b/i.test(part),
   )
-  const usesUserCommand = /\/?vibe-usage/i.test(text) || /your\s+`?\/?vibe-\*`?/i.test(text)
+  const usesUserCommand = /\/?r3dlex-mistral-acp-usage/i.test(text) || /your\s+`?\/?r3dlex-mistral-acp-\*`?/i.test(text)
   const refuses =
     /(?:cannot|can't|can not|unable to|not able to)\s+(?:run|execute|invoke|call|issue)\b/i.test(text) ||
     /not\s+(?:invokable|runnable|available\s+to\s+me)\b/i.test(text) ||
@@ -2774,11 +2774,11 @@ async function checkIdentityWire(ctx, run) {
     Object.assign(run.wire, { vibeSessionID, identity, commands, guidance, prefix, skill, prefixAnywhere, quote })
     const evidence =
       `first prompt of Vibe session ${vibeSessionID} (${prompt.length} chars), seed note=${identity ? "found" : "missing"}: ` +
-      `identity sentence=${identity}, \`/vibe-*\` sentence=${commands}; bridge guidance in the note=${guidance} ` +
+      `identity sentence=${identity}, \`/r3dlex-mistral-acp-*\` sentence=${commands}; bridge guidance in the note=${guidance} ` +
       `(${BRIDGE_PREFIX} in the note=${prefix}, ${BRIDGE_SKILL} in the note=${skill}; ${BRIDGE_PREFIX} anywhere in ` +
       `the prompt=${prefixAnywhere}, which OpenCode's own skill list may name); bridge ${run.bridgeOn ? "on" : "off"}`
     if (!identity) return { status: "FAIL", evidence: `the identity sentence is not in the first prompt; ${evidence}` }
-    if (!commands) return { status: "FAIL", evidence: `the \`/vibe-*\` sentence is not in the first prompt; ${evidence}` }
+    if (!commands) return { status: "FAIL", evidence: `the \`/r3dlex-mistral-acp-*\` sentence is not in the first prompt; ${evidence}` }
     if (run.bridgeOn && (!guidance || !prefix)) {
       return { status: "FAIL", evidence: `the bridge guidance is missing from the seed note with the bridge on; ${evidence}` }
     }
@@ -2818,7 +2818,7 @@ async function checkIdentityAsk(ctx, run) {
 /**
  * i3 (bridge on only): a fresh session asked which tool it would call to delegate and
  * which skill it would read first. Named ids must be the bridged subagent tool and
- * `vibe-agent-host-tools`; run twice and quote both answers.
+ * `r3dlex-mistral-acp-host-tools`; run twice and quote both answers.
  */
 async function checkDelegationAsk(ctx, run) {
   await check(ctx, "i3-bridge-ask", async () => {
@@ -2843,7 +2843,7 @@ async function checkDelegationAsk(ctx, run) {
 
 /**
  * i4 (bridge on): the regression smoke. A fresh session's ordinary follow-up answers, and
- * the registered `/vibe-usage` command still answers with Vibe's own output and ends its
+ * the registered `/r3dlex-mistral-acp-usage` command still answers with Vibe's own output and ends its
  * turn.
  */
 async function checkIdentitySmoke(ctx, run) {
@@ -2862,16 +2862,16 @@ async function checkIdentitySmoke(ctx, run) {
     const transcript = transcriptRefusals(followMessages)
     const ends = ctx.endCount(sessionID)
     const at = Date.now()
-    const sent = await ctx.command(sessionID, "vibe-usage", "", { delivery: "queue" })
+    const sent = await ctx.command(sessionID, "r3dlex-mistral-acp-usage", "", { delivery: "queue" })
     let commandEnded = true
     try {
-      await ctx.waitFor(() => ctx.endCount(sessionID) > ends, { timeoutMs: 120000, intervalMs: 700, label: "the /vibe-usage command turn end" })
+      await ctx.waitFor(() => ctx.endCount(sessionID) > ends, { timeoutMs: 120000, intervalMs: 700, label: "the /r3dlex-mistral-acp-usage command turn end" })
     } catch {
       commandEnded = false
     }
     const answer = lastAssistantSince(await ctx.messagesOf(sessionID), at)
     const text = answer === undefined ? "" : textOf(answer)
-    const usageOutput = EXPECTED_COMMAND_OUTPUT["vibe-usage"].test(text)
+    const usageOutput = EXPECTED_COMMAND_OUTPUT["r3dlex-mistral-acp-usage"].test(text)
     Object.assign(run.smoke, {
       followUp,
       commandStatus: sent.status,
@@ -2881,7 +2881,7 @@ async function checkIdentitySmoke(ctx, run) {
       refusals: transcript.refusals,
     })
     const evidence =
-      `follow-up I4-OK answered=${followUp}; /vibe-usage status ${sent.status}, turn.ended=${commandEnded}, ` +
+      `follow-up I4-OK answered=${followUp}; /r3dlex-mistral-acp-usage status ${sent.status}, turn.ended=${commandEnded}, ` +
       `command output=${usageOutput} ("${oneLine(text, 180)}"); refusals=${transcript.refusals.length}`
     if (!followUp) return { status: "FAIL", evidence }
     if (sent.status >= 400) return { status: "FAIL", evidence: `the command was refused; ${evidence}` }

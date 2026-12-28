@@ -16,6 +16,7 @@ import {
   PLUGIN_ID,
   PRESTART_REFUSAL,
   PROVIDER_ID,
+  PROVIDER_NAME,
   bridgeRefusal,
   isContainment,
   isPrestart,
@@ -52,15 +53,23 @@ describe("the plugin id", () => {
   })
 
   test("it is the package's own name, so one identity names one thing", () => {
-    expect(PLUGIN_ID).toBe("opencode-vibe-agent")
+    expect(PLUGIN_ID).toBe("opencode-r3dlex-mistral-acp")
     expect(PLUGIN_ID).toBe(PACKAGE_NAME)
   })
 
-  test("the provider is a separate identity, and the id change does not move it", () => {
+  test("it never reuses the upstream plugin identity", () => {
+    expect(PLUGIN_ID).not.toBe("opencode-vibe-agent")
+    expect(PACKAGE_NAME).not.toBe("opencode-vibe-agent")
+  })
+
+  test("the provider is a separate identity, and it never reuses the upstream one", () => {
     // The provider id names persisted model selections and the `providerOptions` key the
-    // model reads back (§3.9); renaming the plugin must not renaming anything a user's
-    // session already names.
-    expect(PROVIDER_ID).toBe("vibe-agent")
+    // model reads back (§3.9). A second plugin registering `vibe-agent` can silently
+    // are upstream's and are not migrated silently.
+    expect(PROVIDER_ID).toBe("r3dlex-mistral-acp")
+    expect(PROVIDER_ID).not.toBe("vibe-agent")
+    expect(PROVIDER_NAME).toBe("Mistral ACP")
+    expect(PROVIDER_NAME).not.toBe("Vibe Agent")
   })
 })
 
@@ -82,7 +91,7 @@ describe("the prestart option", () => {
   test("the refusal names the option and the two values it takes", () => {
     // Activation raises this exact sentence, so it is what a user has to act on. A stray
     // string is a configuration error, never a silently enabled spare.
-    expect(PRESTART_REFUSAL).toBe("vibe-agent: the `prestart` plugin option must be true or false")
+    expect(PRESTART_REFUSAL).toBe("r3dlex-mistral-acp: the `prestart` plugin option must be true or false")
   })
 })
 describe("the containment option", () => {
@@ -103,7 +112,7 @@ describe("the containment option", () => {
   })
 
   test("the refusal names the option and both values it takes", () => {
-    expect(CONTAINMENT_REFUSAL).toBe('vibe-agent: the `containment` plugin option must be "job" or "taskkill"')
+    expect(CONTAINMENT_REFUSAL).toBe('r3dlex-mistral-acp: the `containment` plugin option must be "job" or "taskkill"')
   })
 })
 
@@ -190,8 +199,8 @@ describe("the toolMode option", () => {
 
   test("the refusal names the cause, and the mode that needs no bridge", () => {
     expect(bridgeRefusal("the bridge did not say hello after `session/new`")).toBe(
-      'vibe-agent: toolMode "opencode" needs the OpenCode tool bridge, which could not start (the bridge did not ' +
-        'say hello after `session/new`). Set "toolMode": "vibe" (plugin option or vibe-agent.json) to use ' +
+      'r3dlex-mistral-acp: toolMode "opencode" needs the OpenCode tool bridge, which could not start (the bridge did not ' +
+        'say hello after `session/new`). Set "toolMode": "vibe" in r3dlex-mistral-acp.json to use ' +
         "Vibe's own tools.",
     )
   })

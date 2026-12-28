@@ -27,7 +27,7 @@ function notice(overrides: Partial<Notice> = {}): Notice {
   return {
     id: "error-1",
     level: "error",
-    title: "Vibe Agent",
+    title: "Mistral ACP",
     message: "runtime.placeholder no runtime was found",
     at: 1,
     ...overrides,
@@ -36,7 +36,7 @@ function notice(overrides: Partial<Notice> = {}): Notice {
 
 /** The toast an error notice earns, for the cases whose subject is not the toast's shape. */
 function errorToast(message: string): ToastAsk {
-  return { title: "Vibe Agent", description: message, variant: "error", duration: 20 }
+  return { title: "Mistral ACP", description: message, variant: "error", duration: 20 }
 }
 
 /** The toast the window is asked to show (contract 1.21, `ToastSpec`). */
@@ -308,14 +308,14 @@ describe("what the window shows", () => {
     rig.deliver(notice())
     expect(rig.toasts).toEqual([
       {
-        title: "Vibe Agent",
+        title: "Mistral ACP",
         description: "runtime.placeholder no runtime was found",
         variant: "error",
         duration: 20,
       },
     ])
     expect(rig.notifications).toEqual([
-      { id: "error-1", title: "Vibe Agent", body: "runtime.placeholder no runtime was found", variant: "error" },
+      { id: "error-1", title: "Mistral ACP", body: "runtime.placeholder no runtime was found", variant: "error" },
     ])
     rig.close()
   })
@@ -326,7 +326,7 @@ describe("what the window shows", () => {
     rig.deliver(notice({ id: "warning-1", level: "warning", message: "containment.taskkill kill-on-close is not available" }))
     expect(rig.toasts).toEqual([
       {
-        title: "Vibe Agent",
+        title: "Mistral ACP",
         description: "containment.taskkill kill-on-close is not available",
         variant: "default",
         duration: 8,
@@ -335,7 +335,7 @@ describe("what the window shows", () => {
     expect(rig.notifications).toEqual([
       {
         id: "warning-1",
-        title: "Vibe Agent",
+        title: "Mistral ACP",
         body: "containment.taskkill kill-on-close is not available",
         variant: "default",
       },

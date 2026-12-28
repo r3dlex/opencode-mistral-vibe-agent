@@ -158,7 +158,7 @@ export default Plugin.define({
       // This process's own log file (§3.11). Every line below goes to stderr and to it, with
       // the instant and the pid: the host does not record a plugin's stderr, so a line a
       // report is read from has to be written where a report is read.
-      const log = new LogFile()
+      const log = new LogFile({ flush: "buffered" })
       // Every warning this part raises goes through one notifier: one log line each, a
       // repeat dropped, and a toast when this process has a surface for one. The server
       // part has none itself (§3.10): what it accepts also goes to the notice log and, once
@@ -315,8 +315,8 @@ export default Plugin.define({
       void forms().then((surface) => {
         log.line(
           surface.forms === undefined
-            ? `[vibe-agent] elicitation.disabled ${surface.disabled ?? "no form surface was found"}`
-            : "[vibe-agent] elicitation.ready host form surface",
+            ? `[r3dlex-mistral-acp] elicitation.disabled ${surface.disabled ?? "no form surface was found"}`
+            : "[r3dlex-mistral-acp] elicitation.ready host form surface",
         )
       })
       // The idle retirement's bound (ARCHITECTURE §3.1): the setting is minutes, the
@@ -501,7 +501,7 @@ export default Plugin.define({
         })
       })
 
-      // Vibe's commands, listed as `/vibe-<name>` beside OpenCode's own (docs/USAGE.md), and the
+      // Vibe's commands, listed as `/r3dlex-mistral-acp-<name>` beside OpenCode's own (docs/USAGE.md), and the
       // plugin's own refresh command: nothing is submitted for it, so it answers whichever
       // model the session is on — which is the case it exists for (§3.7).
       yield* registerCommands(
@@ -665,7 +665,7 @@ export default Plugin.define({
                   } catch (error) {
                     notifier.notify(
                       "error",
-                      `vibe-agent: the ${event.type} event for the bridged call ` +
+                      `r3dlex-mistral-acp: the ${event.type} event for the bridged call ` +
                         `${data.id ?? data.requestID ?? "unknown"} could not be handled ` +
                         `(${sanitize(error, 200)}), so its outcome may be lost.`,
                     )
@@ -860,7 +860,7 @@ export default Plugin.define({
       }
       // OpenCode refuses a request for a model its provider does not publish before this plugin
       // runs at all (`SessionRunnerModel.select`), so the failing request cannot be saved in
-      // flight — but the resend can be. A session error naming a `vibe-agent` model is the
+      // flight — but the resend can be. A session error naming a `r3dlex-mistral-acp` model is the
       // catalogue's one repair: refresh now, and the second send finds it.
       //
       // The handler starts or joins the flight and returns; it never waits for it. A handler that
@@ -891,7 +891,7 @@ export default Plugin.define({
 
 /**
  * The event every failed discovery reports, and what the empty-reason check measures
- * against. Bare, without the `[vibe-agent]` marker: `Notifier` composes that, so there is
+ * against. Bare, without the `[r3dlex-mistral-acp]` marker: `Notifier` composes that, so there is
  * exactly one place a line can lose it (§3.11).
  */
 const FAILED = "discovery.failed "
@@ -1236,7 +1236,7 @@ export const BRANCH_EVENTS = [
 export const MISSING_MODEL_EVENTS = ["session.step.failed", "session.execution.failed"] as const
 
 /**
- * Whether an OpenCode error says it does not have the `vibe-agent` model it names.
+ * Whether an OpenCode error says it does not have the `r3dlex-mistral-acp` model it names.
  *
  * `SessionRunnerModel.select` raises `Model unavailable: <provider>/<id>`; the deprecation
  * variants append a sentence after the id and name another provider, so the prefix alone decides.
@@ -1499,7 +1499,7 @@ export function registerCommands(
       }
       for (const command of VIBE_COMMANDS) {
         draft.add({
-          name: `vibe-${command.name}`,
+          name: `r3dlex-mistral-acp-${command.name}`,
           description: command.description,
           execute: (input) =>
             session
@@ -1592,7 +1592,7 @@ export function sessionDirectory(session: unknown, sessionID: string): string {
   const location = (session as { readonly location?: { readonly directory?: unknown } } | undefined)?.location
   const directory = location?.directory
   if (typeof directory !== "string" || directory.length === 0) {
-    throw new Error(`vibe-agent: the session ${sessionID} has no location directory, so the request is refused`)
+    throw new Error(`r3dlex-mistral-acp: the session ${sessionID} has no location directory, so the request is refused`)
   }
   return directory
 }
@@ -1790,8 +1790,8 @@ export function optionFailure(options: RuntimeOptions): RuntimeFailure | undefin
     return {
       reason: "missing",
       error:
-        "vibe-agent: the plugin option `binary` is not a path, so no runtime is used. Set it to the absolute path " +
-        "of the `vibe-acp` executable, or leave it unset so `VIBE_ACP_PATH` and `PATH` are searched, then restart " +
+        "r3dlex-mistral-acp: the `binary` setting is not a path, so no runtime is used. Set it to the absolute path " +
+        "of the `vibe-acp` executable in r3dlex-mistral-acp.json, or leave it unset so `VIBE_ACP_PATH` and `PATH` are searched, then restart " +
         "OpenCode. This plugin never downloads a runtime.",
     }
   }
@@ -1802,8 +1802,8 @@ export function optionFailure(options: RuntimeOptions): RuntimeFailure | undefin
     return {
       reason: "missing",
       error:
-        "vibe-agent: the plugin option `args` is not an array of strings, so no runtime is used. Set it to the extra " +
-        "arguments `vibe-acp` should start with, or leave it unset, then restart OpenCode.",
+        "r3dlex-mistral-acp: the `args` setting is not an array of strings, so no runtime is used. Set it to the extra " +
+        "arguments `vibe-acp` should start with in r3dlex-mistral-acp.json, or leave it unset, then restart OpenCode.",
     }
   }
   return undefined
@@ -1843,7 +1843,7 @@ export function wireBridge(
     return {
       disabled:
         "hostTools.disabled no JavaScript runtime for the private host bridge; " +
-        "set the plugin option `bridgeBinary` to node, or put `node` on PATH",
+        "set `bridgeBinary` in r3dlex-mistral-acp.json to node, or put `node` on PATH",
     }
   }
   return { bridge: { binary, script } }
@@ -1860,7 +1860,7 @@ export function bridgeUnavailable(
 ): string | undefined {
   if (decision.mode === "off") return 'the "hostTools" option turns the bridge off'
   if (wiring.bridge === undefined) {
-    return "no JavaScript runtime was found to run it; set the plugin option `bridgeBinary`, or put `node` on PATH"
+    return "no JavaScript runtime was found to run it; set `bridgeBinary` in r3dlex-mistral-acp.json, or put `node` on PATH"
   }
   return undefined
 }
@@ -1883,7 +1883,7 @@ export function hostToolsNarrowing(
 }
 
 /**
- * The `bridgeBinary` plugin option (ARCHITECTURE §4.6): absent means `node` on
+ * The `bridgeBinary` setting (ARCHITECTURE §4.6): absent means `node` on
  * `PATH`. An explicit value goes through the same `canonicalPath` check as
  * `binary` — a relative or nonexistent path fails this activation loudly, not a
  * spawn deep in a session. The running process's own executable is never a
@@ -1895,7 +1895,7 @@ export function bridgeBinaryOption(value: unknown, env: NodeJS.ProcessEnv = proc
   const resolved = canonicalPath(explicit)
   if (resolved === undefined) {
     throw new Error(
-      `vibe-agent: the \`bridgeBinary\` plugin option ${JSON.stringify(explicit)} is not an absolute path to an ` +
+      `r3dlex-mistral-acp: the \`bridgeBinary\` setting ${JSON.stringify(explicit)} in r3dlex-mistral-acp.json is not an absolute path to an ` +
         "existing file, so activation is refused; point it at a JavaScript runtime (for example node), or leave " +
         "it unset to use `node` on PATH",
     )

@@ -141,6 +141,10 @@ class AuthError extends Error {
   }
 }
 
+export function isAuthError(error: unknown): error is AuthError {
+  return error instanceof Error && error.name === "AuthError"
+}
+
 interface Connection {
   readonly agent: {
     request<Response = unknown, Params = unknown>(method: string, params?: Params): Promise<Response>
@@ -419,7 +423,7 @@ export class AcpClient {
       await this.tree.started
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(sanitize(`vibe-agent: vibe-acp could not start in ${this.input.cwd}: ${reason}`, 600))
+      throw new Error(sanitize(`r3dlex-mistral-acp: vibe-acp could not start in ${this.input.cwd}: ${reason}`, 600))
     }
   }
 
@@ -780,7 +784,7 @@ function translate(method: string, error: unknown, stderr = ""): Error {
   const value = error as { code?: number; message?: string; data?: unknown }
   const raw = typeof value?.message === "string" ? value.message : typeof error === "string" ? error : undefined
   const text = sanitize(value?.message ?? error, 600)
-  if (/missing api key|not signed in|unauthorized|credential/i.test(text)) {
+  if (/missing api key|not signed in|invalid credential|credential rejected/i.test(text)) {
     return new AuthError(
       `Mistral Vibe is not signed in (${text}). Run the official setup once, then retry: ` +
         "`vibe --setup` (or `vibe` and /login). This provider never reads or copies credentials.",

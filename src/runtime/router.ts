@@ -19,8 +19,13 @@
 
 import type { Sessions } from "../acp/sessions.ts"
 
-/** The key a re-import has to land on. It names a global, not this package (§3.8). */
-const GENERATIONS = Symbol.for("opencode.vibe-agent.generations")
+/**
+ * The key a re-import has to land on. It names a global, not this package (§3.8), and it
+ * sits in this plugin's own namespace: Symbol.for is process-wide, so the upstream
+ * plugin's key must never be this one — two plugins in one process would otherwise share
+ * the generation map.
+ */
+const GENERATIONS = Symbol.for("opencode.r3dlex-mistral-acp.generations")
 type Generations = Map<string, Sessions>
 // SAFETY: `Object(globalThis)` erases the declared type of the global object. The only property
 // read through it is this module's own symbol key, which nothing else can name, and the value

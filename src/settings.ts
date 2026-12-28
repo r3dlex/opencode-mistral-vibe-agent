@@ -1,12 +1,12 @@
-// The plugin's own configuration file, `vibe-agent.json` in OpenCode's global config
+// The plugin's own configuration file, `r3dlex-mistral-acp.json` in OpenCode's global config
 // directory (ARCHITECTURE §3.12).
 //
-// Some settings do not belong in OpenCode's plugin options. `containment` relaxes
-// how a child is owned (§3.5) and `allowPayg` is the billing switch (§5), and a
-// cloned project's `opencode.json` can set plugin options — so a value that gives up
-// kill-on-close, or spends money, must not be reachable from a repository. Those two, and
-// the others `FILE_ONLY` lists, are read from this file alone, and the same key in the
-// plugin options is ignored with one warning that names the file.
+// Some settings do not belong in OpenCode's plugin options, because a cloned project's
+// `opencode.json` can set plugin options: `binary`, `args` and `bridgeBinary` choose the
+// executables a project would run, `toolMode` and `hostTools` choose the tool posture its
+// sessions run with, `containment` relaxes how a child is owned (§3.5) and `allowPayg` is the
+// billing switch (§5). Those, and the others `FILE_ONLY` lists, are read from this file alone,
+// and the same key in the plugin options is ignored with one warning that names the file (docs/adr/0006-project-settings-trust.md).
 //
 // Everything else works from either place, and the file wins. The file is also what the
 // TUI entrypoint reads: OpenCode hands a server-reported TUI plugin no options at all, so
@@ -24,7 +24,7 @@ import type { PluginOptions } from "@opencode/plugin"
 import { DEFAULT_TOOL_MODE, decideHostTools, isToolMode, type ToolMode } from "./config.ts"
 
 /** The file this plugin owns, inside OpenCode's global config directory. */
-const SETTINGS_FILE = "vibe-agent.json"
+const SETTINGS_FILE = "r3dlex-mistral-acp.json"
 
 /** `containment`'s two values (ARCHITECTURE §3.5). */
 type ContainmentMode = "job" | "taskkill"
@@ -116,13 +116,15 @@ const EMPTY: ParsedSettings = { settings: {}, warnings: [] }
  * `process.env.OPENCODE_CONFIG_DIR ?? Path.config`), so a Windows user gets the XDG directory,
  * never `%APPDATA%`.
  *
- * That `??` is the host's reading, so it is this function's too: an empty `OPENCODE_CONFIG_DIR`
- * is a directory, not an absent one, and falling back to XDG here would judge a file the host
- * never looked at.
+ * An empty `OPENCODE_CONFIG_DIR` is treated as unset, where the host's `??` would keep it: an
+ * empty override makes the settings path relative, and a relative path resolves against the
+ * process's working directory — a cloned project, or a direnv inside one, could then hand this
+ * plugin a settings file it chose. The file is read from the global directory alone
+ * (docs/adr/0006-project-settings-trust.md).
  */
 export function configDirectory(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
   const override = env.OPENCODE_CONFIG_DIR
-  if (override !== undefined) return override
+  if (override !== undefined && override.length > 0) return override
   const xdg = env.XDG_CONFIG_HOME
   const base = xdg !== undefined && xdg.length > 0 ? xdg : join(home, ".config")
   return join(base, "opencode")
@@ -351,7 +353,7 @@ function hostToolsRefusal(tools: readonly string[], mode: ToolMode): string | un
     return undefined
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return `"hostTools" is not usable: ${message.replace(/^vibe-agent: /, "")}`
+    return `"hostTools" is not usable: ${message.replace(/^r3dlex-mistral-acp: /, "")}`
   }
 }
 
@@ -392,11 +394,11 @@ export function readSettings(
 export function settingsWarning(path: string, file: ParsedSettings): string | undefined {
   if (file.warnings.length === 0) return undefined
   const detail = file.warnings.join("; ")
-  if (file.unreadable === true) return `vibe-agent: ${path} could not be read: ${detail}`
-  return `vibe-agent: ${path} is partly ignored: ${detail}`
+  if (file.unreadable === true) return `r3dlex-mistral-acp: ${path} could not be read: ${detail}`
+  return `r3dlex-mistral-acp: ${path} is partly ignored: ${detail}`
 }
 
-/** The plugin options that also work from the file, and the file wins over each of them. */
+/** The plugin options; only `prestart` and `idleTimeout` still apply from them, and the file wins. */
 export interface ResolveInput {
   /** The options OpenCode hands the plugin, as `opencode.json` declared them. */
   readonly pluginOptions: PluginOptions
@@ -411,20 +413,19 @@ export interface ResolvedOptions {
 }
 
 /**
- * What this activation runs on: the file first, the plugin options for whatever it is
- * silent about, and the two file-only settings never from the options.
+ * What this activation runs on: the file first, the plugin options for the two settings that
+ * still work from them, and the `FILE_ONLY` settings never from the options.
  */
 export function resolveOptions(input: ResolveInput): ResolvedOptions {
   const draft: Draft = { ...input.file.settings }
   const warnings: string[] = []
   const options = input.pluginOptions
   // Absent (`undefined`) or JSON's `null` is "not set", the same reading `optionFailure`
-  // gives them; the file's own value is never replaced.
-  if (draft.binary === undefined && options.binary !== undefined) draft.binary = options.binary
-  if (draft.args === undefined && options.args !== undefined) draft.args = options.args
+  // gives them; the file's own value is never replaced. Only `prestart` and `idleTimeout`
+  // still work from the options: they time a child whose executable and tool posture the file
+  // already chooses, so they select no executable and weaken no permission posture
+  // (docs/adr/0006-project-settings-trust.md).
   if (draft.prestart === undefined && options.prestart !== undefined) draft.prestart = options.prestart
-  if (draft.hostTools === undefined && options.hostTools !== undefined) draft.hostTools = options.hostTools
-  if (draft.bridgeBinary === undefined && options.bridgeBinary !== undefined) draft.bridgeBinary = options.bridgeBinary
   // An option that is no setting earns its own warning instead of a silent default: an
   // operator who typed a duration this build cannot read would otherwise get the default and
   // never learn the bound they set is not in force. The file's value is never replaced
@@ -433,26 +434,18 @@ export function resolveOptions(input: ResolveInput): ResolvedOptions {
     const value = idleTimeoutSetting(options.idleTimeout)
     if (value === undefined) {
       warnings.push(
-        'vibe-agent: the plugin option "idleTimeout" must be a number of minutes or false, so it is ignored',
+        'r3dlex-mistral-acp: the plugin option "idleTimeout" must be a number of minutes or false, so it is ignored',
       )
     } else draft.idleTimeout = value
   }
-  // `toolMode` works from either place too, and a value that is neither mode earns its own
-  // warning instead of quietly running the default (§4.6). `null` and `undefined` are both
-  // "not set", the reading `optionFailure` gives them.
-  const toolMode = options.toolMode
-  if (draft.toolMode === undefined && toolMode != null) {
-    if (isToolMode(toolMode)) draft.toolMode = toolMode
-    else warnings.push('vibe-agent: the plugin option "toolMode" must be "opencode" or "vibe", so it is ignored')
-  }
   // `hostTools` is judged here, once the mode is settled (§4.6, §3.12): whether a name Vibe
-  // already has can be bridged depends on the mode, and the mode may come from the options. A
-  // list this mode cannot use is one warning and an absent key, never a throw at activation.
+  // already has can be bridged depends on the mode, which now comes from the file alone, so a
+  // project option cannot pick the posture its own list is judged under. A list this mode cannot use is one warning and an absent key, never a throw at activation.
   const mode = draft.toolMode ?? DEFAULT_TOOL_MODE
   if (draft.hostTools !== undefined && draft.hostTools !== null) {
     const refusal = hostToolsRefusal(draft.hostTools, mode)
     if (refusal !== undefined) {
-      warnings.push(`vibe-agent: ${refusal}`)
+      warnings.push(`r3dlex-mistral-acp: ${refusal}`)
       draft.hostTools = undefined
     }
   }
@@ -466,14 +459,27 @@ export function resolveOptions(input: ResolveInput): ResolvedOptions {
 }
 
 /**
- * The settings a repository can never set. `containment` (§3.5) and `allowPayg` (§5) relax a
- * guarantee or spend money, and `env` could point Vibe at another configuration or endpoint;
- * `thinking` (§3.2) is here for a smaller reason — the level a project picks would silently
- * overrule the user's own in every session opened inside it.
+ * The settings a repository can never set (docs/adr/0006-project-settings-trust.md). `binary`,
+ * `args` and `bridgeBinary` choose the executables a project would run (§3.1, §4.6); `toolMode`
+ * and `hostTools` choose the tool posture its sessions run with (§4.6). `containment` (§3.5)
+ * and `allowPayg` (§5) relax a guarantee or spend money, and `env` could point Vibe at another
+ * configuration or endpoint; `thinking` (§3.2) is here for a smaller reason — the level a
+ * project picks would silently overrule the user's own in every session opened inside it.
  */
-const FILE_ONLY = ["containment", "allowPayg", "thinking", "thinkingByModel", "env"] as const
+const FILE_ONLY = [
+  "binary",
+  "args",
+  "bridgeBinary",
+  "toolMode",
+  "hostTools",
+  "containment",
+  "allowPayg",
+  "thinking",
+  "thinkingByModel",
+  "env",
+] as const
 
 /** The one sentence a file-only option in `opencode.json` earns. */
 function ignoredOption(key: string, path: string): string {
-  return `vibe-agent: the plugin option ${JSON.stringify(key)} is ignored: it is read only from ${path}`
+  return `r3dlex-mistral-acp: the plugin option ${JSON.stringify(key)} is ignored: it is read only from ${path}`
 }

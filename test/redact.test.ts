@@ -75,6 +75,24 @@ describe("sanitize", () => {
     }
     expect(sanitize(hostile)).toContain("unprintable")
   })
+
+  test("a JSON-named secret is redacted whatever the value length", () => {
+    expect(sanitize('{"api_key": "shortvalue123"}')).toBe('{"api_key": "[redacted]"}')
+    expect(sanitize('{"token": "abc123"}')).toBe('{"token": "[redacted]"}')
+    expect(sanitize('{"client_secret": "xyz"}')).toBe('{"client_secret": "[redacted]"}')
+    expect(sanitize('{"token": "abcdefghijklmnopqrstuvwxyz0123456789"}')).toBe('{"token": "[redacted]"}')
+  })
+
+  test("URL-embedded credentials are redacted", () => {
+    expect(sanitize("https://user:secretpass123@example.com/path")).toBe("https://[redacted]@example.com/path")
+    expect(sanitize("https://admin:hunter2@example.com/")).toBe("https://[redacted]@example.com/")
+    expect(sanitize("https://example.com/path")).toBe("https://example.com/path")
+  })
+
+  test("a short opaque token with no naming word is a documented limitation", () => {
+    const input = "value is xK9mP2qR7sT4vW6y"
+    expect(sanitize(input)).toBe(input)
+  })
 })
 
 describe("Tail", () => {

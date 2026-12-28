@@ -10,7 +10,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { copyFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 
 import { createServer } from "node:net"
 
@@ -68,6 +68,7 @@ import {
   PASSED_TOOLS,
   text,
   toolCalls,
+  toolContinuation,
   toolResults,
   systemPrompt,
   userPrompt,
@@ -145,14 +146,7 @@ function continuation(
   output: LanguageModelV3ToolResultOutput,
 ): LanguageModelV3Prompt {
   const texts = typeof userText === "string" ? [userText] : userText
-  return [
-    ...texts.map((text) => ({ role: "user" as const, content: [{ type: "text" as const, text }] })),
-    {
-      role: "assistant",
-      content: [{ type: "tool-call", toolCallId, toolName: "subagent", input: SUBAGENT_INPUT }],
-    },
-    { role: "tool", content: [{ type: "tool-result", toolCallId, toolName: "subagent", output }] },
-  ]
+  return toolContinuation(texts, toolCallId, "subagent", SUBAGENT_INPUT, output)
 }
 
 /** The option id the fake was answered with for one call. */
@@ -183,15 +177,15 @@ function injected(turn: { parts: readonly { type: string; toolCallId?: string }[
 const STRAY_CAUSE_FIX =
   "The denylist still holds for every name it lists, so this is a tool name it does not know (a newer Vibe's own) " +
   "or one a layer above it put back: an agent profile's enabled_tools, or an enforced organisation/admin config. " +
-  `Remove that override, or set "toolMode": "vibe" in vibe-agent.json to use Vibe's own tools.`
+  `Remove that override, or set "toolMode": "vibe" in r3dlex-mistral-acp.json to use Vibe's own tools.`
 
 /** The sentence a native call that ran earns, on the session error and on the toast. */
 const ran = (tool: string) =>
-  `vibe-agent: Vibe ran its own \`${tool}\` although toolMode is "opencode". ${STRAY_CAUSE_FIX}`
+  `r3dlex-mistral-acp: Vibe ran its own \`${tool}\` although toolMode is "opencode". ${STRAY_CAUSE_FIX}`
 
 /** The sentence an ask for one earns: refused, nothing ran, then the same cause and fix. */
 const asked = (tool: string) =>
-  `vibe-agent: Vibe asked to run its own \`${tool}\` although toolMode is "opencode"; it was refused and ` +
+  `r3dlex-mistral-acp: Vibe asked to run its own \`${tool}\` although toolMode is "opencode"; it was refused and ` +
   `nothing ran. ${STRAY_CAUSE_FIX}`
 
 /** The fences one turn made. A turn with none ran to its own end. */
@@ -208,7 +202,7 @@ function toasts(h: Harness) {
 function surfaces(settled: Settled, h: Harness, message: string): void {
   // SAFETY: the harness hands back the error the turn threw, so its own message is this one.
   expect((settled.error as Error).message).toBe(message)
-  expect(toasts(h)).toEqual([{ level: "error", message, options: { line: message.slice("vibe-agent: ".length) } }])
+  expect(toasts(h)).toEqual([{ level: "error", message, options: { line: message.slice("r3dlex-mistral-acp: ".length) } }])
 }
 
 /** A turn that owed an error: its part lands first, and the finish is the failure's. */
@@ -510,19 +504,19 @@ function seed(system: string): string {
 const IDENTITY =
   "You are Mistral Vibe, running inside OpenCode: the user reads your replies and answers your approval requests " +
   "there, not in Vibe's terminal. OpenCode handles session titles, compaction and its own slash commands; Vibe's " +
-  "terminal shortcuts do not apply, and Vibe's commands are the user's `/vibe-*` commands."
+  "terminal shortcuts do not apply, and Vibe's commands are the user's `/r3dlex-mistral-acp-*` commands."
 const BRIDGE_TOOLS =
   "This block's tools and skills are OpenCode's: reach them through your mcp_opencode_host tools, and read a bridged " +
   "tool's description before its first call."
 const BRIDGE_SKILL =
-  "Load a listed skill by awaiting `tools.mcp_opencode_host.skill({ id: 'vibe-agent-host-tools' })` in " +
-  "`run_typescript`; read vibe-agent-host-tools before delegating, asking, or tracking todos."
+  "Load a listed skill by awaiting `tools.mcp_opencode_host.skill({ id: 'r3dlex-mistral-acp-host-tools' })` in " +
+  "`run_typescript`; read r3dlex-mistral-acp-host-tools before delegating, asking, or tracking todos."
 
 /** One seed case: what it is, the host tools it passes, the skill it registered, its note. */
 type SeedCase = [string, readonly string[] | undefined, string | undefined, string]
 
 const SEED_CASES: SeedCase[] = [
-  ["the bridge on, with the skill registered", [], "vibe-agent-host-tools", `${IDENTITY}\n${BRIDGE_TOOLS} ${BRIDGE_SKILL}`],
+  ["the bridge on, with the skill registered", [], "r3dlex-mistral-acp-host-tools", `${IDENTITY}\n${BRIDGE_TOOLS} ${BRIDGE_SKILL}`],
   // A host whose skill domain has no `transform` still bridges the tools, so the note
   // stays; naming a skill that would not load is the one thing it must not do.
   ["the bridge on, with no skill registered", [], undefined, `${IDENTITY}\n${BRIDGE_TOOLS}`],
@@ -558,7 +552,7 @@ describe("the seed's host note", () => {
     // least.
     const h = harness({ turns: [[{ text: "a" }]] }, hostTools === undefined ? {} : { hostTools })
     await h.ready()
-    h.sessions.skillRegistered("vibe-agent-host-tools")
+    h.sessions.skillRegistered("r3dlex-mistral-acp-host-tools")
     await h.drive({ prompt: systemPrompt("", "hello") })
     expect(h.prompts()).toEqual([seed(note)])
     await h.dispose()
@@ -567,7 +561,7 @@ describe("the seed's host note", () => {
   test("the note stays out of the lineage: a later turn that extends the conversation is not re-seeded", async () => {
     const h = harness({ turns: [[{ text: "a" }], [{ text: "b" }]] }, { hostTools: [] })
     await h.ready()
-    h.sessions.skillRegistered("vibe-agent-host-tools")
+    h.sessions.skillRegistered("r3dlex-mistral-acp-host-tools")
     await h.drive({ prompt: systemPrompt(SYSTEM, "hello") })
     await h.drive({
       prompt: [
@@ -681,7 +675,9 @@ describe("the bridge attach", () => {
     // reason is reported for the plugin to log, no session declares the server, and the
     // provider keeps serving ordinary requests.
     const name = "taken"
-    const path = bridgeEndpoint(process.platform, tmpdir(), name).path
+    const endpoint = bridgeEndpoint(process.platform, tmpdir(), name)
+    const path = endpoint.path
+    if (endpoint.directory !== undefined) mkdirSync(endpoint.directory, { recursive: true })
     const occupying = createServer(() => {})
     // Settled either way: a listener that cannot take this path would leave the test
     // hanging instead of failing on what it measured.
@@ -710,6 +706,7 @@ describe("the bridge attach", () => {
       await h.dispose()
     } finally {
       await new Promise<void>((resolve) => occupying.close(() => resolve()))
+      if (endpoint.directory !== undefined) rmSync(endpoint.directory, { recursive: true, force: true })
     }
   })
 
@@ -790,7 +787,7 @@ describe("the bridge attach", () => {
     expect(steer).toContain("runs in the background")
     expect(steer).toContain("Do not wait or poll for it")
     // `model`: both accepted forms and the pass-as-written rule. Live,
-    // `vibe-agent/zai-glm-5-3-flash#high` was recorded exactly, so the variant form is
+    // `r3dlex-mistral-acp/zai-glm-5-3-flash#high` was recorded exactly, so the variant form is
     // carried verbatim rather than stripped.
     expect(steer).toContain("`provider/model` or `provider/model#variant`")
     expect(steer).toContain("exactly as written")
@@ -810,7 +807,7 @@ describe("the bridge attach", () => {
     expect(steer.length).toBeLessThan(1000)
     // The skill pointer moved to the seed's note, where the model reads it before it has
     // searched for anything.
-    expect(steer).not.toContain("vibe-agent-host-tools")
+    expect(steer).not.toContain("r3dlex-mistral-acp-host-tools")
   })
 
   test("the skill steer says the skills listed in the instructions load through it", () => {
@@ -1497,22 +1494,7 @@ describe("a parked bridged call", () => {
     // is what makes this a new prompt, not a continuation of the retired park.
     const followUp = await h.settle({
       prompt: [
-        { role: "user", content: [{ type: "text", text: "delegate this" }] },
-        {
-          role: "assistant",
-          content: [{ type: "tool-call", toolCallId, toolName: "subagent", input: SUBAGENT_INPUT }],
-        },
-        {
-          role: "tool",
-          content: [
-            {
-              type: "tool-result",
-              toolCallId,
-              toolName: "subagent",
-              output: { type: "text", value: "child ses_123 is working" },
-            },
-          ],
-        },
+        ...continuation("delegate this", toolCallId, { type: "text", value: "child ses_123 is working" }),
         { role: "user", content: [{ type: "text", text: "what next" }] },
       ],
     })
@@ -1923,7 +1905,7 @@ describe("the opencode tool mode", () => {
     // Activation's own resolution, not the harness's: no option and no file leaves the key
     // absent, and the plugin reads that as DEFAULT_TOOL_MODE. The assertion on the child is
     // what pins the shipped default; the constant on its own would not.
-    const resolved = resolveOptions({ pluginOptions: {}, file: parseSettings("{}"), path: "vibe-agent.json" })
+    const resolved = resolveOptions({ pluginOptions: {}, file: parseSettings("{}"), path: "r3dlex-mistral-acp.json" })
     expect(resolved.settings.toolMode).toBeUndefined()
     const h = harness(
       { turns: [[{ text: "a" }]] },
@@ -2052,11 +2034,11 @@ describe("the opencode tool mode", () => {
     [
       "the bundled skill registered",
       ["read"],
-      "vibe-agent-host-tools",
+      "r3dlex-mistral-acp-host-tools",
       NOTE(
         "`tools.mcp_opencode_host.read` for `read_file`",
-        " Load a listed skill by awaiting `tools.mcp_opencode_host.skill({ id: 'vibe-agent-host-tools' })` in " +
-          "`run_typescript`; read vibe-agent-host-tools before delegating, asking, or tracking todos.",
+        " Load a listed skill by awaiting `tools.mcp_opencode_host.skill({ id: 'r3dlex-mistral-acp-host-tools' })` in " +
+          "`run_typescript`; read r3dlex-mistral-acp-host-tools before delegating, asking, or tracking todos.",
       ),
     ],
   ])("the seed's note names what is advertised: %s", async (_what, names, skill, note) => {
@@ -2084,8 +2066,8 @@ ${SYSTEM}`)])
       "present this way does not need to be invoked again.",
     "<available_skills>",
     "  <skill>",
-    "    <id>vibe-agent-host-tools</id>",
-    "    <name>vibe-agent-host-tools</name>",
+    "    <id>r3dlex-mistral-acp-host-tools</id>",
+    "    <name>r3dlex-mistral-acp-host-tools</name>",
     "    <description>Use when this session needs OpenCode's own tools.</description>",
     "  </skill>",
     "</available_skills>",
@@ -2105,8 +2087,8 @@ ${SYSTEM}`)])
       "<available_skills>",
       "Load a listed skill by awaiting `tools.mcp_opencode_host.skill({ id: '<skill id>' })` in `run_typescript`.",
       "  <skill>",
-      "    <id>vibe-agent-host-tools</id>",
-      "    <name>vibe-agent-host-tools</name>",
+      "    <id>r3dlex-mistral-acp-host-tools</id>",
+      "    <name>r3dlex-mistral-acp-host-tools</name>",
       "    <description>Use when this session needs OpenCode's own tools.</description>",
       "  </skill>",
       "</available_skills>",
@@ -2139,8 +2121,8 @@ ${SYSTEM}`)])
         "Load one with the loader when a task matches its description.",
         "<available_skills>",
         "  <skill>",
-        "    <id>vibe-agent-host-tools</id>",
-        "    <name>vibe-agent-host-tools</name>",
+        "    <id>r3dlex-mistral-acp-host-tools</id>",
+        "    <name>r3dlex-mistral-acp-host-tools</name>",
         "  </skill>",
         "</available_skills>",
       ],
@@ -2150,8 +2132,8 @@ ${SYSTEM}`)])
         "<available_skills>",
         "Load a listed skill by awaiting `tools.mcp_opencode_host.skill({ id: '<skill id>' })` in `run_typescript`.",
         "  <skill>",
-        "    <id>vibe-agent-host-tools</id>",
-        "    <name>vibe-agent-host-tools</name>",
+        "    <id>r3dlex-mistral-acp-host-tools</id>",
+        "    <name>r3dlex-mistral-acp-host-tools</name>",
         "  </skill>",
         "</available_skills>",
       ],
@@ -2216,15 +2198,15 @@ ${SYSTEM}`)])
     const h = harness({ turns: [] }, { toolMode: "opencode", bridgeUnavailable: cause })
     const result = await h.settle({ prompt: userPrompt("one") })
     const message =
-      'vibe-agent: toolMode "opencode" needs the OpenCode tool bridge, which could not start ' +
-      `(${cause ?? "the bridge is not running"}). Set "toolMode": "vibe" (plugin option or vibe-agent.json) to ` +
+      'r3dlex-mistral-acp: toolMode "opencode" needs the OpenCode tool bridge, which could not start ' +
+      `(${cause ?? "the bridge is not running"}). Set "toolMode": "vibe" in r3dlex-mistral-acp.json to ` +
       "use Vibe's own tools."
     // SAFETY: the harness hands back the error the turn threw, so its own message is this one.
     expect((result.error as Error).message).toBe(message)
     // One sentence, twice: the stream error a user reads and the toast beside it, whose log line
     // drops the marker the error needs (§3.11).
     expect(h.notified).toEqual([
-      { level: "error", message, options: { line: message.replace(/^vibe-agent: /, "") } },
+      { level: "error", message, options: { line: message.replace(/^r3dlex-mistral-acp: /, "") } },
     ])
     expect(h.entries("start")).toHaveLength(0)
     expect(h.prompts()).toHaveLength(0)
@@ -2452,11 +2434,11 @@ describe("a native Vibe call in the opencode tool mode", () => {
    */
   const SKILL_REFUSED = {
     status: "failed",
-    text: 'Skill "vibe-agent-host-tools" is not available. Did you mean: "vibe:create-plugin"…',
+    text: 'Skill "r3dlex-mistral-acp-host-tools" is not available. Did you mean: "vibe:create-plugin"…',
     rawOutput: {
       type: "failure",
       content: [],
-      error: { code: "invalid_tool_call", message: 'Skill "vibe-agent-host-tools" is not available.', retryable: false },
+      error: { code: "invalid_tool_call", message: 'Skill "r3dlex-mistral-acp-host-tools" is not available.', retryable: false },
     },
     meta: { tool_name: "skill", effect_kind: "skill" },
   }
@@ -2486,7 +2468,7 @@ describe("a native Vibe call in the opencode tool mode", () => {
   const REFUSALS: ReadonlyArray<readonly [string, string, Record<string, string>, Terminal]> = [
     ["the recorded denial, with the code under `error`", "read_file", { filePath: "probe.txt" }, DENIED_UPDATE],
     ["an error object Vibe put at `rawOutput` itself", "read_file", { filePath: "probe.txt" }, BARE_DENIED],
-    ["a refusal before the call ran, from the c3 live run", "skill", { name: "vibe-agent-host-tools" }, SKILL_REFUSED],
+    ["a refusal before the call ran, from the c3 live run", "skill", { name: "r3dlex-mistral-acp-host-tools" }, SKILL_REFUSED],
   ]
 
   test.each(REFUSALS)("a native call Vibe refused costs the part, not the turn: %s", async (_what, tool, input, terminal) => {
@@ -3728,7 +3710,7 @@ describe("the hybrid park", () => {
 
   /** The notice that wakes a session after OpenCode declined a call (§4.6). */
   function carrier(tool: string, id: string): string {
-    return `vibe-agent: the user declined ${tool} (${id}); Vibe continues its turn.`
+    return `r3dlex-mistral-acp: the user declined ${tool} (${id}); Vibe continues its turn.`
   }
 
   test("an ask answered inside the bound runs, and nothing is rejected for it", async () => {
@@ -3785,14 +3767,14 @@ describe("the hybrid park", () => {
         sessionID: SESSION,
         text: result,
         description: "subagent completed",
-        metadata: { source: "vibe-agent", callID: toolCallId, state: "completed" },
+        metadata: { source: "r3dlex-mistral-acp", callID: toolCallId, state: "completed" },
         resume: true,
       })
       // The item is an inbox item like any other background result (§3.9).
       h.sessions.inboxEvent("session.inbox.enqueued", {
         sessionID: SESSION,
         inboxID: "msg_late",
-        item: { type: "synthetic", payload: { metadata: { source: "vibe-agent", callID: toolCallId } } },
+        item: { type: "synthetic", payload: { metadata: { source: "r3dlex-mistral-acp", callID: toolCallId } } },
       })
       expect(h.sessions.wakeIdsFor(SESSION, ["msg_late"])).toEqual(["msg_late"])
       // The request that carries it is the request Vibe reads it in. What the detached turn
@@ -3820,7 +3802,7 @@ describe("the hybrid park", () => {
         sessionID: SESSION,
         text: notice,
         description: notice,
-        metadata: { source: "vibe-agent.carrier", callID: toolCallId },
+        metadata: { source: "r3dlex-mistral-acp.carrier", callID: toolCallId },
         resume: true,
       })
       // The carrier is what wakes the session; its request replays the turn's remaining text
@@ -3900,7 +3882,7 @@ describe("the hybrid park", () => {
       const refused = mcpResult(h, 1)
       expect(refused.isError).toBe(true)
       expect(refused.content[0]!.text).toBe(
-        `vibe-agent: subagent (${toolCallId}) is still running in OpenCode, and OpenCode runs one step at a time, so this ` +
+        `r3dlex-mistral-acp: subagent (${toolCallId}) is still running in OpenCode, and OpenCode runs one step at a time, so this ` +
           `todowrite call was not started. End your turn; ${toolCallId}'s result will arrive as a message, then call ` +
           "todowrite again.",
       )
@@ -3923,7 +3905,7 @@ describe("the hybrid park", () => {
         sessionID: SESSION,
         text: backgroundResult("cancelled", toolCallId, "Tool execution interrupted"),
         description: "subagent cancelled",
-        metadata: { source: "vibe-agent", callID: toolCallId, state: "cancelled" },
+        metadata: { source: "r3dlex-mistral-acp", callID: toolCallId, state: "cancelled" },
         resume: false,
       })
       // A stop is not a wake: the result rides the user's next prompt.
@@ -3984,7 +3966,7 @@ describe("the hybrid park", () => {
         h.events.find((event) => event.event === "park.waiting" && event.data?.tool === "todowrite"),
       )
       const unstarted =
-        `vibe-agent: the bridged call todowrite (${waiting.data?.toolCallId}) was not started within 1.5 s; nothing ran.`
+        `r3dlex-mistral-acp: the bridged call todowrite (${waiting.data?.toolCallId}) was not started within 1.5 s; nothing ran.`
       const refused = await mcpAnswer(h, 1)
       expect(refused.isError).toBe(true)
       expect(refused.content[0]!.text).toBe(unstarted)
@@ -4007,7 +3989,7 @@ describe("the hybrid park", () => {
       {
         level: "warning",
         message:
-          `vibe-agent: the plugin stopped while subagent (${toolCallId}) was still running in OpenCode; its result will ` +
+          `r3dlex-mistral-acp: the plugin stopped while subagent (${toolCallId}) was still running in OpenCode; its result will ` +
           "not reach Vibe. Vibe's output after that call was not shown.",
       },
     ])
@@ -4145,7 +4127,7 @@ describe("the hybrid park", () => {
       await backgrounded(h, turn1)
       await h.sessions.stop(SESSION, "deleted")
       expect(h.notified.filter((entry) => entry.level === "warning").map((entry) => entry.message)).toEqual([
-        `vibe-agent: the session stopped while subagent (${toolCallId}) was still running in OpenCode; its result will ` +
+        `r3dlex-mistral-acp: the session stopped while subagent (${toolCallId}) was still running in OpenCode; its result will ` +
           "not reach Vibe.",
       ])
       expect(h.sessions.parkCount).toBe(0)
@@ -4187,7 +4169,7 @@ describe("the hybrid park", () => {
       expect(error).toEqual({
         level: "error",
         message:
-          `vibe-agent: the result of the bridged call subagent (${toolCallId}) could not be posted to OpenCode (the ` +
+          `r3dlex-mistral-acp: the result of the bridged call subagent (${toolCallId}) could not be posted to OpenCode (the ` +
           "plugin was given no synthetic surface), so Vibe will not see it. OpenCode's own tool call still shows it.",
       })
       expect(h.sessions.parkCount).toBe(0)

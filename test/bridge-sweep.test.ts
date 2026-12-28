@@ -14,11 +14,12 @@
 
 import { describe, expect, test } from "bun:test"
 import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { Bridge, ENDPOINT_TTL_MS, sweepStaleEndpoints } from "../src/acp/bridge.ts"
+import { dirname, join } from "node:path"
+import { Bridge, ENDPOINT_TTL_MS, bridgeEndpoint, sweepStaleEndpoints } from "../src/acp/bridge.ts"
 
 const WINDOWS = process.platform === "win32"
 
@@ -26,7 +27,6 @@ const WINDOWS = process.platform === "win32"
 const DEAD = "0000000000000001"
 const LIVE = "0000000000000002"
 const PLAIN = "0000000000000003"
-const OTHER = "fedcba9876543210"
 const FRESH = "0123456789abcdef"
 
 /**
@@ -85,8 +85,8 @@ function aged(path: string): void {
 describe.skipIf(WINDOWS)("the endpoints an earlier generation left behind", () => {
   test("a socket nobody answers on goes, and one that answers stays", async () => {
     const directory = own()
-    const dead = join(directory, `vibe-agent-bridge-${DEAD}.sock`)
-    const live = join(directory, `vibe-agent-bridge-${LIVE}.sock`)
+    const dead = join(directory, `r3dlex-mistral-acp-bridge-${DEAD}.sock`)
+    const live = join(directory, `r3dlex-mistral-acp-bridge-${LIVE}.sock`)
     try {
       await deadSocket(dead)
       aged(dead)
@@ -97,7 +97,7 @@ describe.skipIf(WINDOWS)("the endpoints an earlier generation left behind", () =
         await sweepStaleEndpoints(directory)
 
         // Two endpoints of the same age: only whether each answers tells them apart.
-        expect(entries(directory)).toEqual([`vibe-agent-bridge-${LIVE}.sock`])
+        expect(entries(directory)).toEqual([`r3dlex-mistral-acp-bridge-${LIVE}.sock`])
       } finally {
         await stop()
       }
@@ -108,9 +108,9 @@ describe.skipIf(WINDOWS)("the endpoints an earlier generation left behind", () =
 
   test("a private directory and the socket inside it go together", async () => {
     const directory = own()
-    // The short-path form: `/tmp/vibe-agent-<name>/s.sock`, created 0700 by `start`.
-    const abandoned = join(directory, `vibe-agent-${DEAD}`)
-    const empty = join(directory, `vibe-agent-${LIVE}`)
+    // The short-path form: `/tmp/r3dlex-mistral-acp-<name>/s.sock`, created 0700 by `start`.
+    const abandoned = join(directory, `r3dlex-mistral-acp-${DEAD}`)
+    const empty = join(directory, `r3dlex-mistral-acp-${LIVE}`)
     try {
       mkdirSync(abandoned, { mode: 0o700 })
       await deadSocket(join(abandoned, "s.sock"))
@@ -133,8 +133,8 @@ describe.skipIf(WINDOWS)("the endpoints an earlier generation left behind", () =
 
   test("a fresh endpoint, a name this build never generates and a plain file are left alone", async () => {
     const directory = own()
-    const fresh = join(directory, `vibe-agent-bridge-${FRESH}.sock`)
-    const chosen = join(directory, `vibe-agent-bridge-${PLAIN}.sock`)
+    const fresh = join(directory, `r3dlex-mistral-acp-bridge-${FRESH}.sock`)
+    const chosen = join(directory, `r3dlex-mistral-acp-bridge-${PLAIN}.sock`)
     const foreign = join(directory, "somebody-elses.sock")
     try {
       // Recent, so its age alone keeps it out of the sweep even though nothing answers.
@@ -148,7 +148,7 @@ describe.skipIf(WINDOWS)("the endpoints an earlier generation left behind", () =
 
       await sweepStaleEndpoints(directory)
 
-      expect(entries(directory)).toEqual([`vibe-agent-bridge-${PLAIN}.sock`, `vibe-agent-bridge-${FRESH}.sock`, "somebody-elses.sock"].sort())
+      expect(entries(directory)).toEqual([`r3dlex-mistral-acp-bridge-${PLAIN}.sock`, `r3dlex-mistral-acp-bridge-${FRESH}.sock`, "somebody-elses.sock"].sort())
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
@@ -157,9 +157,13 @@ describe.skipIf(WINDOWS)("the endpoints an earlier generation left behind", () =
 
 describe.skipIf(WINDOWS)("a bridge that starts", () => {
   test("it sweeps the directory it binds in, before it binds", async () => {
-    const stale = join(tmpdir(), `vibe-agent-bridge-${OTHER}.sock`)
+    const staleName = randomBytes(8).toString("hex")
+    const bridgeName = randomBytes(8).toString("hex")
+    const endpoint = bridgeEndpoint(process.platform, tmpdir(), bridgeName)
+    const root = dirname(endpoint.directory ?? endpoint.path)
+    const stale = join(root, `r3dlex-mistral-acp-bridge-${staleName}.sock`)
     const bridge = new Bridge(
-      { binary: "node", script: "/plugin/src/bridge.mjs", name: FRESH },
+      { binary: "node", script: "/plugin/src/bridge.mjs", name: bridgeName },
       { onHello: () => {}, onCall: () => {}, onCancel: () => {}, onClose: () => {} },
     )
     try {

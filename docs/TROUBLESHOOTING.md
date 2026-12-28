@@ -9,7 +9,7 @@ the model any message to get the command that fixes it, then restart OpenCode. I
 [`binary`](CONFIGURATION.md#how-vibe-acp-is-found).
 
 **`Model unavailable`.** On a first start, wait a few seconds for discovery and send the message again. If Vibe has gained a
-model since, run `/vibe-refresh-models`.
+model since, run `/r3dlex-mistral-acp-refresh-models`.
 
 **"Sign in to Mistral", but `vibe` works in your shell.** OpenCode may not have the variables your shell sets, such as
 `VIBE_TOKEN_STORE`. Add them under [`env`](CONFIGURATION.md#environment-variables).
@@ -23,7 +23,7 @@ OpenCode and run `uv tool install --force mistral-vibe`.
 **Vibe does not start on Windows and the log mentions containment.** The host has no `bun:ffi`. Read
 [Windows process handling](CONFIGURATION.md#windows-process-handling) before you change the setting.
 
-**A `/vibe-*` command is answered as chat.** Send another message first, then the command alone.
+**A `/r3dlex-mistral-acp-*` command is answered as chat.** Send another message first, then the command alone.
 
 **On Windows in `"vibe"` mode, OpenCode asks about a path like `C:/c/Users/...`.** The model used a Git Bash path. Deny it,
 or the file is written to `C:\c\...`.
@@ -33,12 +33,12 @@ both tool modes, so fix or remove it there.
 
 ## Logs
 
-The log is `opencode-vibe-agent.log`, in OpenCode's log directory:
+The log is `opencode-r3dlex-mistral-acp.log`, in OpenCode's log directory:
 
 | OS | Path |
 | --- | --- |
-| Linux, macOS | `~/.local/share/opencode/log/opencode-vibe-agent.log` |
-| Windows | `%USERPROFILE%\.local\share\opencode\log\opencode-vibe-agent.log` |
+| Linux, macOS | `~/.local/share/opencode/log/opencode-r3dlex-mistral-acp.log` |
+| Windows | `%USERPROFILE%\.local\share\opencode\log\opencode-r3dlex-mistral-acp.log` |
 
 `XDG_DATA_HOME` replaces `~/.local/share` on every platform. The file rotates at 1 MiB and keeps one backup.
 
@@ -47,7 +47,7 @@ Warnings and errors also appear as notifications in the TUI, and in the desktop 
 For more detail, start OpenCode with `VIBE_AGENT_DEBUG=1`. The log then records session, tool and permission events, but
 never prompts, file contents or credentials. [ARCHITECTURE §3.11](ARCHITECTURE.md#311-diagnostics) describes the format.
 
-When you [report a problem](https://github.com/PVLPM/opencode-vibe-agent/issues), include the `runtime.resolved` or
+When you [report a problem](https://github.com/r3dlex/opencode-mistral-vibe-agent/issues), include the `runtime.resolved` or
 `runtime.placeholder` line and anything after it.
 
 ## Known limitations
@@ -69,7 +69,7 @@ Waiting on Vibe:
 
 Waiting on OpenCode:
 
-- The TUI and `opencode run` do not report an unknown model to the plugin, so new Vibe models need `/vibe-refresh-models` or
+- The TUI and `opencode run` do not report an unknown model to the plugin, so new Vibe models need `/r3dlex-mistral-acp-refresh-models` or
   the six-hourly refresh. Requests from the desktop app, web UI and SDK trigger a refresh by themselves.
 - If another provider is configured, OpenCode 2.6.0 may answer on a different model when a Vibe model is unavailable.
 - In `"vibe"` mode, permission requests are shown for the session rather than next to the tool call.
@@ -86,13 +86,13 @@ By design:
 | Location | Contents |
 | --- | --- |
 | OpenCode's plugin storage | The model list, and for each session its Vibe session id, message ids, counts and a hash. No message text. |
-| OpenCode's log directory | `opencode-vibe-agent.log` and one backup |
+| OpenCode's log directory | `opencode-r3dlex-mistral-acp.log` and one backup |
 | The system temp directory | Short-lived working directories, cleaned up automatically |
 | `~/.vibe`, or `VIBE_HOME` | Vibe's own settings, session logs and caches, written by Vibe |
 | The system keyring | Your Vibe credential, written by `vibe --setup` |
 
 ## Removing the plugin
 
-Remove `opencode-vibe-agent` from `plugins` in your OpenCode configuration and restart. You can then delete
-`vibe-agent.json` and the log. Vibe and its settings in `~/.vibe` stay; if the plugin changed your default Vibe model, set it
+Remove `opencode-r3dlex-mistral-acp` from `plugins` in your OpenCode configuration and restart. You can then delete
+`r3dlex-mistral-acp.json` and the log. Vibe and its settings in `~/.vibe` stay; if the plugin changed your default Vibe model, set it
 back in Vibe.

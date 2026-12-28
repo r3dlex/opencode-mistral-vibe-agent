@@ -1,6 +1,6 @@
 // Find the installed `vibe-acp`. Never downloads anything (ARCHITECTURE §3).
 //
-// Order: option → VIBE_ACP_PATH → PATH → uv's directories. Everything is injectable so
+// Order: settings file → VIBE_ACP_PATH → PATH → uv's directories. Everything is injectable so
 // tests stay on the local filesystem.
 //
 // The explicit option and `VIBE_ACP_PATH` are the operator's own choice. The
@@ -11,7 +11,7 @@
 // Another tool's managed copy (`~/.t3/tools/mistral-vibe/…`) is deliberately not
 // searched: it is not the user's install, its version is not this plugin's to pin,
 // and a worktree of that other tool can leave a copy behind that nothing updates.
-// The `binary` option still points at it.
+// The `binary` setting still points at it.
 
 import { execFile } from "node:child_process"
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs"
@@ -19,7 +19,7 @@ import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join } from "node:path"
 
 export interface LocateOptions {
-  /** Absolute path from the plugin's own options. */
+  /** Absolute path from the settings file. */
   readonly binary?: string
   readonly env?: NodeJS.ProcessEnv
   readonly platform?: NodeJS.Platform
@@ -54,19 +54,26 @@ function commandPath(path: string): string | undefined {
   return canonicalPath(path) === undefined ? undefined : path
 }
 
-function fromPath(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | undefined {
+// First absolute PATH entry holding one of `names`, canonicalised. A relative
+// PATH entry is resolved against this process's cwd, not the child's, so it is
+// never trusted for an automatic choice. `names` is the caller's executable
+// list: `vibe-acp` names here, `node` names in `locateNode`.
+function firstOnPath(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, names: readonly string[]): string | undefined {
   const pathValue = env.PATH ?? env.Path ?? env.path ?? ""
   const separator = platform === "win32" ? ";" : ":"
   for (const directory of pathValue.split(separator)) {
-    // A relative PATH entry is resolved against this process's cwd, not the
-    // child's: it is never trusted for an automatic choice.
     if (!directory || !isAbsolute(directory)) continue
-    for (const name of platform === "win32" ? [EXE, "vibe-acp"] : ["vibe-acp"]) {
+    for (const name of names) {
       const candidate = canonicalPath(join(directory, name))
       if (candidate) return candidate
     }
   }
   return undefined
+}
+
+function fromPath(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | undefined {
+  const names = platform === "win32" ? [EXE, "vibe-acp"] : ["vibe-acp"]
+  return firstOnPath(env, platform, names)
 }
 
 /**
@@ -190,18 +197,7 @@ export function locateNode(options: LocateOptions = {}): string | undefined {
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
   const names = platform === "win32" ? ["node.exe", "node"] : ["node"]
-  const pathValue = env.PATH ?? env.Path ?? env.path ?? ""
-  const separator = platform === "win32" ? ";" : ":"
-  for (const directory of pathValue.split(separator)) {
-    // A relative PATH entry is resolved against this process's cwd, not the
-    // child's: it is never trusted for an automatic choice.
-    if (!directory || !isAbsolute(directory)) continue
-    for (const name of names) {
-      const candidate = canonicalPath(join(directory, name))
-      if (candidate) return candidate
-    }
-  }
-  return undefined
+  return firstOnPath(env, platform, names)
 }
 
 /** What one interpreter probe answers: a clean import, or the stderr that refused it. */
@@ -318,7 +314,7 @@ export async function runtimeHealth(
   return {
     status: "broken",
     message:
-      `vibe-agent: the Vibe runtime at ${binary} cannot import \`cryptography.exceptions\`, so Vibe's MCP client ` +
+      `r3dlex-mistral-acp: the Vibe runtime at ${binary} cannot import \`cryptography.exceptions\`, so Vibe's MCP client ` +
       "cannot start any MCP server, including this plugin's host-tool bridge. The runtime installation is " +
       "incomplete. Quit OpenCode, reinstall it with the tool that installed it (for uv: " +
       "`uv tool install --force mistral-vibe`), then start OpenCode again.",
@@ -399,13 +395,13 @@ export type RuntimeResolution = { readonly runtime: Runtime; readonly error?: un
  * each setting means for the search that follows it.
  */
 function unusableError(candidate: Unusable): string {
-  const from = candidate.source === "binary" ? "the plugin option `binary`" : "the `VIBE_ACP_PATH` variable"
+  const from = candidate.source === "binary" ? "the `binary` setting in r3dlex-mistral-acp.json" : "the `VIBE_ACP_PATH` variable"
   const next =
     candidate.source === "binary"
-      ? "Correct that path, or remove the option so `VIBE_ACP_PATH`, `PATH` and uv's install directory are searched."
+      ? "Correct that path in r3dlex-mistral-acp.json, or remove the setting so `VIBE_ACP_PATH`, `PATH` and uv's install directory are searched."
       : "Correct that path, or unset the variable so `PATH` and uv's install directory are searched."
   return (
-    `vibe-agent: no \`vibe-acp\` runtime is usable: the path \`${candidate.path}\` from ${from} ` +
+    `r3dlex-mistral-acp: no \`vibe-acp\` runtime is usable: the path \`${candidate.path}\` from ${from} ` +
     `${UNUSABLE_BECAUSE[candidate.reason]}, so no model can be served. ${next} Install the official runtime ` +
     "and sign in: `uv tool install mistral-vibe`, then `vibe --setup`. This plugin never downloads it."
   )
@@ -432,8 +428,8 @@ export async function resolveRuntime(
       reason: "missing",
       error:
         configured === undefined
-          ? "vibe-agent: no `vibe-acp` runtime was found, so no model can be served. Install the official runtime and " +
-            "sign in: `uv tool install mistral-vibe`, then `vibe --setup`. Set the plugin option `binary` (or " +
+          ? "r3dlex-mistral-acp: no `vibe-acp` runtime was found, so no model can be served. Install the official runtime and " +
+            "sign in: `uv tool install mistral-vibe`, then `vibe --setup`. Set `binary` in r3dlex-mistral-acp.json (or " +
             "VIBE_ACP_PATH) to use an install somewhere else, then restart OpenCode. This plugin never downloads it."
           : unusableError(configured),
     }
@@ -444,9 +440,9 @@ export async function resolveRuntime(
       reason: "outdated",
       version,
       error:
-        `vibe-agent: the runtime at ${binary} reports version ${version}, and this build needs ${MIN_VIBE_VERSION} ` +
-        "or newer. Upgrade it with `uv tool upgrade mistral-vibe` and restart OpenCode, or point the plugin option " +
-        "`binary` at a newer install.",
+        `r3dlex-mistral-acp: the runtime at ${binary} reports version ${version}, and this build needs ${MIN_VIBE_VERSION} ` +
+        "or newer. Upgrade it with `uv tool upgrade mistral-vibe` and restart OpenCode, or point the `binary` setting in " +
+        "r3dlex-mistral-acp.json at a newer install.",
     }
   }
   return { runtime: version === undefined ? { binary } : { binary, version } }

@@ -440,6 +440,8 @@ interface Step {
     readonly message?: string
     readonly schema?: unknown
     readonly toolCallId?: string
+    readonly mode?: "form" | "url"
+    readonly url?: string
   }
   /** A `tools/call` sent to a spawned MCP server; awaited, like Vibe's bridged call. */
   readonly mcpCall?: McpCall
@@ -452,6 +454,7 @@ interface Step {
   readonly failCode?: number
   /** The error's `data`, which a runtime may use to carry detail a caller must not keep. */
   readonly failData?: unknown
+  readonly failStderr?: string
   /**
    * Arm the crash-left turn after this step, so the next prompt is refused exactly as
    * after a kill. The turn's teardown is what a later cancel sends, as Vibe forwards a
@@ -523,6 +526,7 @@ interface Script {
   readonly accountByRead?: ReadonlyArray<NonNullable<Script["account"]>>
   readonly failIdentity?: boolean
   readonly failAccount?: boolean
+  readonly failAccountReads?: ReadonlyArray<{ readonly read: number; readonly message: string; readonly code?: number }>
   /**
    * Refuse one command line, every time, before the runtime's handler runs — as a session whose
    * own state refuses it does. A client that treats a refused command as done is then tellable
@@ -1260,28 +1264,36 @@ async function runSteps(steps: ReadonlyArray<Step>, sessionId: string, promptId:
       continue
     }
     if (step.elicitation !== undefined) {
+      const mode = step.elicitation.mode ?? "form"
       const request = {
         sessionId,
         ...(step.elicitation.toolCallId === undefined ? undefined : { toolCallId: step.elicitation.toolCallId }),
-        mode: "form",
+        mode,
         message: step.elicitation.message ?? "User input required",
-        requestedSchema:
-          step.elicitation.schema ??
-          {
-            type: "object",
-            properties: {
-              q0: {
-                type: "string",
-                title: "Pick",
-                description: "Pick A or B",
-                oneOf: [
-                  { const: "A", title: "A" },
-                  { const: "B", title: "B" },
-                ],
-              },
-            },
-            required: ["q0"],
-          },
+        ...(mode === "url"
+          ? {
+              elicitationId: `elicitation-${step.elicitation.url ?? "default"}`,
+              url: step.elicitation.url ?? "https://example.invalid",
+            }
+          : {
+              requestedSchema:
+                step.elicitation.schema ??
+                {
+                  type: "object",
+                  properties: {
+                    q0: {
+                      type: "string",
+                      title: "Pick",
+                      description: "Pick A or B",
+                      oneOf: [
+                        { const: "A", title: "A" },
+                        { const: "B", title: "B" },
+                      ],
+                    },
+                  },
+                  required: ["q0"],
+                },
+            }),
       }
       try {
         const answer = await requestClient("elicitation/create", request)
@@ -1335,6 +1347,10 @@ async function runSteps(steps: ReadonlyArray<Step>, sessionId: string, promptId:
     }
     if (step.failPrompt !== undefined) {
       const error = { code: step.failCode ?? -32000, message: step.failPrompt }
+      if (step.failStderr !== undefined) {
+        process.stderr.write(`${step.failStderr}\n`)
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
       send(step.failData === undefined ? { id: promptId, error } : { id: promptId, error: { ...error, data: step.failData } })
       continue
     }
@@ -1930,6 +1946,12 @@ async function handle(line: string): Promise<void> {
         currentModel = script.switchOnAccount
         currentThinking = models.find((model) => model.id === script.switchOnAccount)?.thinking?.[0]
         update({ sessionUpdate: "config_option_update", configOptions: configOptions() }, String(params.sessionId))
+      }
+      const failAt = script.failAccountReads?.find((f) => f.read === reads)
+      if (failAt !== undefined) {
+        reads += 1
+        send({ id, error: { code: failAt.code ?? -32000, message: failAt.message } })
+        return
       }
       if (script.failAccount) {
         send({ id, error: { code: -32000, message: "account unavailable" } })

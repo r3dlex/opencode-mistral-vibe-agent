@@ -24,7 +24,7 @@ function said(id: string, text: string): HistoryMessage {
   return { type: "user", id, text }
 }
 function answered(id: string, text: string): HistoryMessage {
-  return { type: "assistant", id, model: { providerID: "vibe-agent" }, content: [{ type: "text", text }] }
+  return { type: "assistant", id, model: { providerID: "r3dlex-mistral-acp" }, content: [{ type: "text", text }] }
 }
 
 /** The row, as these cases read it back. */
@@ -56,6 +56,36 @@ function twoProcesses<Script, Other>(script: Script, options: HarnessOptions = {
 }
 
 const TURNS = { turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }], [{ text: "d" }]] }
+
+class AfterMarker extends MemoryStorage {
+  armed = false
+  broken = false
+  onMarker: (key: string) => void = () => {}
+  override async get(key: string) {
+    if (this.broken) throw new Error("the storage domain is unavailable")
+    return super.get(key)
+  }
+  override async set(key: string, value: Row): Promise<void> {
+    await super.set(key, value)
+    if (this.armed && value?.inflight !== undefined) {
+      this.armed = false
+      this.onMarker(key)
+    }
+  }
+}
+
+async function takeBackRefusal(storage: AfterMarker) {
+  const h = harness({ silent: true, turns: [[{ text: "a" }], [{ failPrompt: "refused before admission", failCode: -32602 }]] }, { storage })
+  await driveTurn(h.sessions, { prompt: userPrompt("one") })
+  storage.armed = true
+  const result = await h.settle({ prompt: conversation("one", "two") })
+  return { h, result }
+}
+
+function markerStanding(storage: MemoryStorage) {
+  const standing = row(storage)
+  expect(standing?.inflight).toBeDefined()
+}
 
 describe("a row another process moved", () => {
   test("the next turn reloads the session and does not repeat what the other process delivered", async () => {
@@ -108,36 +138,32 @@ describe("a row another process moved", () => {
     await h.dispose()
   })
 
-  test("a row that cannot be read keeps the session this process holds", async () => {
-    class Unreadable extends MemoryStorage {
-      broken = false
-      override async get(key: string) {
-        if (this.broken) throw new Error("the storage domain is unavailable")
-        return super.get(key)
-      }
-    }
-    const storage = new Unreadable()
+  test("a row that cannot be read back refuses the marker write and leaves the row alone", async () => {
+    const storage = new AfterMarker()
     const h = harness(TURNS, { storage })
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
+    const held = row(storage)
     storage.broken = true
-    await driveTurn(h.sessions, { prompt: conversation("one", "two") })
+    const refused = await h.settle({ prompt: conversation("one", "two") })
 
-    expect(received(h, "session/new")).toHaveLength(1)
-    expect(h.entries("start")).toHaveLength(1)
-    expect(h.events.filter((entry) => entry.event === "session.row.unread")).toHaveLength(1)
+    expect(String(refused.error)).toContain("could not be read back")
+    expect(h.prompts()).toHaveLength(1)
+    expect(row(storage)).toEqual(held)
     await h.dispose()
   })
 
-  test("a session the other process still holds open is continued on a seed, not refused", async () => {
+  test("a session the other process still holds open is refused, not seeded over", async () => {
     // Vibe leases an open session to one process, so A's reload of the one B holds is refused.
     const { a, b, storage, done } = twoProcesses({ ...TURNS, load: { error: "session is already open" } }, {}, TURNS)
     await driveTurn(a.sessions, { prompt: userPrompt("one") })
     await driveTurn(b.sessions, { prompt: conversation("one", "two") })
+    const held = row(storage)
 
-    await driveTurn(a.sessions, { prompt: conversation("one", "two", "three") })
+    const refused = await a.settle({ prompt: conversation("one", "two", "three") })
 
-    for (const message of ["one", "two", "three"]) expect(a.prompts().at(-1)).toContain(message)
-    expect(row(storage)).toMatchObject({ vibeSessionId: "sess-2", seen: { count: 3 } })
+    expect(String(refused.error)).toContain("owned by another live process")
+    expect(a.prompts()).toHaveLength(1)
+    expect(row(storage)).toEqual(held)
     await done()
   })
 
@@ -167,6 +193,57 @@ describe("a row another process moved", () => {
     expect(a.prompts().at(-1)).not.toContain("two")
     expect(row(storage)).toMatchObject({ seen: { count: 3 } })
     await done()
+  })
+
+  test("a marker write that finds the row moved refuses instead of overwriting it", async () => {
+    const storage = new MemoryStorage()
+    const a = harness(TURNS, { storage })
+    let releaseHistory: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (releaseHistory = resolve))
+    let parked = false
+    const b = harness(TURNS, {
+      storage,
+      state: a.dir,
+      history: async () => {
+        parked = true
+        await gate
+        return []
+      },
+    })
+    await driveTurn(a.sessions, { prompt: userPrompt("one") })
+    const running = b.driveLive({ prompt: conversation("one", "two") })
+    await waitFor(() => (parked ? true : undefined))
+    await driveTurn(a.sessions, { prompt: conversation("one", "two") })
+    const settled = row(storage)
+    releaseHistory()
+    const result = await running.done
+    expect(String(result.error)).toContain("another process moved this session")
+    expect(b.prompts()).toHaveLength(0)
+    expect(row(storage)).toEqual(settled)
+    await Promise.all([a.dispose(), b.dispose()])
+  })
+
+  test("a marker take-back that finds the row moved leaves the other process's row alone", async () => {
+    const foreign = { vibeSessionId: "sess-foreign", seen: { count: 7, hash: "foreign" }, messages: 7 }
+    const storage = new AfterMarker()
+    storage.onMarker = (key) => {
+      storage.values.set(key, foreign)
+    }
+    const { h, result } = await takeBackRefusal(storage)
+    expect(String(result.error)).toContain("refused before admission")
+    expect(row(storage)).toEqual(foreign)
+    await h.dispose()
+  })
+
+  test("a marker take-back that cannot read the row leaves the marker standing", async () => {
+    const storage = new AfterMarker()
+    storage.onMarker = () => {
+      storage.broken = true
+    }
+    const { h, result } = await takeBackRefusal(storage)
+    expect(String(result.error)).toContain("refused before admission")
+    markerStanding(storage)
+    await h.dispose()
   })
 
   test("a pending notification and the spend survive following the other process", async () => {
@@ -233,6 +310,21 @@ describe("a row another process moved", () => {
 // A false "another process moved it" would restart a warm child for nothing, so the paths where
 // this process's own writes go wrong or come back changed are the ones tried here.
 describe("one process alone", () => {
+  test("a settled row that can be neither written nor read back is left standing, not invalidated", async () => {
+    const storage = new AfterMarker()
+    storage.onMarker = () => {
+      storage.broken = true
+      storage.failWrites = true
+    }
+    const h = harness({ silent: true, turns: [[{ text: "a" }], [{ text: "b" }]] }, { storage })
+    await driveTurn(h.sessions, { prompt: userPrompt("one") })
+    storage.armed = true
+    const result = await h.settle({ prompt: conversation("one", "two") })
+    expect(String(result.error)).toContain("could not be read back")
+    markerStanding(storage)
+    await h.dispose()
+  })
+
   /** A host storage: rows round-trip through JSON and come back with their keys reordered. */
   class Roundtrip extends MemoryStorage {
     /** Keep the value of a write that then reports failure, as an ambiguous write does. */

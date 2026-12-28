@@ -1,12 +1,13 @@
 # Configuration
 
-The plugin works without configuration. Its settings go in `vibe-agent.json`, in OpenCode's global config directory:
+The plugin works without configuration. Its settings go in `r3dlex-mistral-acp.json`, in OpenCode's global config directory:
 
-- `~/.config/opencode/vibe-agent.json` on Linux and macOS
-- `%USERPROFILE%\.config\opencode\vibe-agent.json` on Windows
+- `~/.config/opencode/r3dlex-mistral-acp.json` on Linux and macOS
+- `%USERPROFILE%\.config\opencode\r3dlex-mistral-acp.json` on Windows
 
-`XDG_CONFIG_HOME` and `OPENCODE_CONFIG_DIR` move that directory, as they do for OpenCode. Restart OpenCode after editing the
-file.
+`XDG_CONFIG_HOME` and `OPENCODE_CONFIG_DIR` move that directory, as they do for OpenCode; an empty `OPENCODE_CONFIG_DIR`
+counts as unset, so the file never resolves relative to the folder OpenCode was started in. Restart OpenCode after editing
+the file.
 
 ```json
 {
@@ -22,28 +23,29 @@ An unknown key or a value of the wrong type is ignored with a warning, and the r
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `toolMode` | `"opencode"` | `"opencode"` gives the model OpenCode's tools, `"vibe"` gives it Vibe's own. See [Tool modes](USAGE.md#tool-modes). |
-| `hostTools` | every tool OpenCode offers | A list of the OpenCode tools to pass to Vibe. See [Limiting the tools](#limiting-the-tools). |
+| `toolMode` † | `"opencode"` | `"opencode"` gives the model OpenCode's tools, `"vibe"` gives it Vibe's own. See [Tool modes](USAGE.md#tool-modes). |
+| `hostTools` † | every tool OpenCode offers | A list of the OpenCode tools to pass to Vibe. See [Limiting the tools](#limiting-the-tools). |
 | `thinking` † | the model's strongest level | The reasoning level used when you pick `Default`. `null` keeps the level set in Vibe. |
 | `thinkingByModel` † | none | The same, per model id: `{ "zai-glm-5-3-flash": "low" }`. |
 | `allowPayg` † | follows your account | `false` refuses a turn once the Vibe allowance is spent, even with pay-as-you-go on. |
 | `idleTimeout` | `5` | Minutes before an idle session's `vibe-acp` process is stopped. `0` or `false` keeps it running. |
 | `prestart` | `true` | Keeps one `vibe-acp` process ready so the first message starts faster. |
-| `binary` | found automatically | Absolute path to `vibe-acp`. |
-| `args` | none | A list of extra arguments for `vibe-acp`. |
+| `binary` † | found automatically | Absolute path to `vibe-acp`. |
+| `args` † | none | A list of extra arguments for `vibe-acp`. |
 | `env` † | none | Environment variables for `vibe-acp`. See [Environment variables](#environment-variables). |
-| `bridgeBinary` | `node` on `PATH` | Absolute path to the JavaScript runtime that connects Vibe to OpenCode's tools. The plugin does not load if the file is missing. |
+| `bridgeBinary` † | `node` on `PATH` | Absolute path to the JavaScript runtime that connects Vibe to OpenCode's tools. The plugin does not load if the file is missing. |
 | `containment` † | `"job"` | Windows only. See [Windows process handling](#windows-process-handling). |
 
-† Read only from `vibe-agent.json`. A repository can ship its own `opencode.json`, and it should not be able to change what
-you spend, how processes are contained, or Vibe's environment.
+† Read only from `r3dlex-mistral-acp.json`. A repository can ship its own `opencode.json`, and it must not be able to choose
+the executables that run, the tool posture sessions get, what you spend, how processes are contained, or Vibe's environment.
 
-The other settings can also be plugin options in `opencode.json`. If both set the same key, `vibe-agent.json` wins.
+Only `prestart` and `idleTimeout` can also be plugin options in `opencode.json`; they time a child the file already chooses.
+If both set the same key, the file wins. Any other key in `opencode.json` is ignored with a warning that names the file.
 
 ```json
 {
   "plugins": [
-    { "package": "opencode-vibe-agent", "options": { "toolMode": "vibe" } }
+    { "package": "opencode-r3dlex-mistral-acp", "options": { "prestart": false } }
   ]
 }
 ```
@@ -102,8 +104,8 @@ version in use are written to the [log](TROUBLESHOOTING.md#logs) at startup.
 
 ## Models
 
-The plugin asks Vibe for its models at startup and every six hours. `/vibe-refresh-models` does it on demand. Models your
-plan does not include are not listed.
+The plugin asks Vibe for its models at startup and every six hours. `/r3dlex-mistral-acp-refresh-models` does it on
+demand. Models your plan does not include are not listed.
 
 ### Choosing a level
 
@@ -112,9 +114,9 @@ An agent's model can be written as a string or an object:
 ```json
 {
   "agents": {
-    "build": { "model": "vibe-agent/deepseek-v4-1-flash-1017#high" },
+    "build": { "model": "r3dlex-mistral-acp/deepseek-v4-1-flash-1017#high" },
     "plan": {
-      "model": { "providerID": "vibe-agent", "model": "deepseek-v4-1-flash-1017", "variant": "max" }
+      "model": { "providerID": "r3dlex-mistral-acp", "model": "deepseek-v4-1-flash-1017", "variant": "max" }
     }
   }
 }
@@ -130,7 +132,7 @@ tokens. You can set the real value in `opencode.json`:
 ```json
 {
   "provider": {
-    "vibe-agent": {
+    "r3dlex-mistral-acp": {
       "models": { "<model id>": { "limit": { "context": 123456 } } }
     }
   }
@@ -157,7 +159,7 @@ It is set per model in `opencode.json`, and every agent using the model gets it:
 ```json
 {
   "provider": {
-    "vibe-agent": {
+    "r3dlex-mistral-acp": {
       "models": {
         "deepseek-v4-1-flash-1017": { "settings": { "mode": "accept-edits" } }
       }

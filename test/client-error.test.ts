@@ -47,10 +47,58 @@ describe("an error a child raised", () => {
     })
     try {
       const result = await h.settle({ prompt: userPrompt("go") })
-      // SAFETY: a rejected turn is an `Error`, which is what the rejection carries.
-      const message = String((result.error as Error).message)
+      const message = String(result.error)
       expect(message).toContain("[redacted]")
       expect(message).not.toContain("sk-abc123def456")
+    } finally {
+      await h.dispose()
+    }
+  }, 30_000)
+
+  test.each([
+    [
+      "an expired OIDC token is not reported as signed out",
+      "unauthorized: OIDC token expired",
+      ["vibe-acp session/prompt failed"],
+      ["not signed in", "vibe --setup"],
+    ],
+    [
+      "an unrelated credential path is not a sign-in failure",
+      "could not read /tmp/credential-helper/config",
+      ["vibe-acp session/prompt failed"],
+      ["not signed in", "vibe --setup"],
+    ],
+    [
+      "an explicitly missing API key keeps the setup guidance",
+      "missing api key",
+      ["not signed in", "vibe --setup"],
+      [],
+    ],
+  ])("%s", async (_name, failure, expected, rejected) => {
+    const h = harness({
+      turns: [[{ failPrompt: failure, failCode: -32000 }]],
+    })
+    try {
+      const result = await h.settle({ prompt: userPrompt("go") })
+      const message = String(result.error)
+      for (const text of expected) expect(message).toContain(text)
+      for (const text of rejected) expect(message).not.toContain(text)
+    } finally {
+      await h.dispose()
+    }
+  }, 30_000)
+
+  test("auth-like text in stderr does not trigger the sign-in classifier", async () => {
+    // The classifier reads the RPC error message, never the child's stderr: a runtime that
+    const h = harness({
+      turns: [[{ failPrompt: "upstream refused the turn", failCode: -32000, failStderr: "warning: missing api key in environment" }]],
+    })
+    try {
+      const result = await h.settle({ prompt: userPrompt("go") })
+      const message = String(result.error)
+      expect(message).toContain("vibe-acp session/prompt failed")
+      expect(message).not.toContain("not signed in")
+      expect(message).not.toContain("vibe --setup")
     } finally {
       await h.dispose()
     }

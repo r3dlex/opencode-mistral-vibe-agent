@@ -344,6 +344,24 @@ describe("mapElicitation", () => {
     expect(mapped.kind).toBe("refuse")
   })
 
+  test("the handler declines a URL elicitation on the wire", async () => {
+    const forms = new MemoryForms()
+    const h = harness(
+      { turns: [[{ elicitation: { mode: "url", url: "https://example.invalid" } }, { text: "after" }]] },
+      { forms },
+    )
+    const turn = h.drive({ prompt: userPrompt("ask me") })
+
+    const answer = await waitFor(() => h.entries("elicitation-answer")[0]?.answer)
+    expect(answer).toEqual({ action: "decline" })
+    await turn
+    expect(forms.created).toHaveLength(0)
+    expect(
+      h.events.some((event) => event.event === "elicitation.refused" && String(event.data?.reason).includes("url")),
+    ).toBe(true)
+    await h.dispose()
+  })
+
   test("turns a form answer into ACP content and requires required keys", () => {
     const form = formOf(
       mapElicitation(
@@ -392,6 +410,7 @@ describe("elicitation roundtrip", () => {
   async function questionOn(adopt: boolean, settle: (forms: MemoryForms, id: string) => void) {
     const forms = new MemoryForms()
     const h = harness({ turns: [[{ elicitation: {} }, { text: "asked" }]] }, { hostTools: [], forms })
+    await h.ready()
     if (adopt) {
       h.sessions.warm(h.cwd)
       await waitFor(() => h.entries("start")[0])

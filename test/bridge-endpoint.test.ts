@@ -4,6 +4,7 @@
 // bytes), so a deep temp directory plus a generated name can exceed the cap — and a
 // runtime that silently truncates such a path leaves a bridge nothing can connect to.
 //
+//
 // The rule is pure, so the arithmetic is pinned here rather than inferred from a listener
 // that may or may not have bound: the generated name stays short, the platform's own temp
 // directory is used whenever the result fits, and `/tmp` with a private directory is the
@@ -20,41 +21,47 @@ const NAME = "0123456789abcdef"
 describe("the bridge endpoint", () => {
   test("on Windows it is a named pipe, which has no path limit", () => {
     expect(bridgeEndpoint("win32", "C:/tmp", NAME)).toEqual({
-      path: `\\\\.\\pipe\\vibe-agent-bridge-${NAME}`,
+      path: `\\\\.\\pipe\\r3dlex-mistral-acp-bridge-${NAME}`,
     })
   })
 
-  test("on macOS the platform's own temp directory fits", () => {
+  test("on macOS the socket always lives inside a private directory under the platform temp", () => {
     const endpoint = bridgeEndpoint("darwin", MACOS_TEMP, NAME)
-    expect(endpoint.directory).toBeUndefined()
-    expect(endpoint.path).toBe(`${MACOS_TEMP}/vibe-agent-bridge-${NAME}.sock`)
-    // With room to spare, so a generated name that grows cannot quietly pass the cap.
-    expect(Buffer.byteLength(endpoint.path)).toBeLessThanOrEqual(SOCKET_PATH_MAX - 8)
+    // Ticket 03: even when the bare socket path would fit, the socket goes inside a
+    expect(endpoint.directory).toBe(`${MACOS_TEMP}/r3dlex-mistral-acp-${NAME}`)
+    expect(endpoint.path).toBe(`${MACOS_TEMP}/r3dlex-mistral-acp-${NAME}/s.sock`)
+    expect(Buffer.byteLength(endpoint.path)).toBeLessThanOrEqual(SOCKET_PATH_MAX)
   })
 
   test("a temp directory too deep for sun_path falls back to a private directory under /tmp", () => {
     const deep = `/${"x".repeat(90)}`
     const endpoint = bridgeEndpoint("linux", deep, NAME)
-    expect(endpoint.path).toBe(`/tmp/vibe-agent-${NAME}/s.sock`)
-    expect(endpoint.directory).toBe(`/tmp/vibe-agent-${NAME}`)
+    expect(endpoint.path).toBe(`/tmp/r3dlex-mistral-acp-${NAME}/s.sock`)
+    expect(endpoint.directory).toBe(`/tmp/r3dlex-mistral-acp-${NAME}`)
     expect(Buffer.byteLength(endpoint.path)).toBeLessThanOrEqual(SOCKET_PATH_MAX)
-    // The old shape is what this replaces: the same name under the same temp directory
-    // measured 108 bytes on macOS's own temp, over the cap that macOS enforces.
-    expect(Buffer.byteLength(`${MACOS_TEMP}/vibe-agent-bridge-${"0".repeat(32)}.sock`)).toBeGreaterThan(SOCKET_PATH_MAX)
   })
 
   test("the cap is bytes, not characters: a non-ASCII temp directory counts its encoded length", () => {
     // 40 `é` are 80 bytes: the path fits by character count and not by the measure the
     // kernel uses.
     const accented = `/${"é".repeat(40)}`
-    const nested = `${accented}/vibe-agent-bridge-${NAME}.sock`
-    expect(nested.length).toBeLessThanOrEqual(SOCKET_PATH_MAX)
-    expect(Buffer.byteLength(nested)).toBeGreaterThan(SOCKET_PATH_MAX)
     const endpoint = bridgeEndpoint("linux", accented, NAME)
-    expect(endpoint.path).toBe(`/tmp/vibe-agent-${NAME}/s.sock`)
+    expect(endpoint.path).toBe(`/tmp/r3dlex-mistral-acp-${NAME}/s.sock`)
+    expect(endpoint.directory).toBe(`/tmp/r3dlex-mistral-acp-${NAME}`)
   })
 
   test("a trailing slash on the temp directory does not double the separator", () => {
-    expect(bridgeEndpoint("linux", "/tmp/", NAME).path).toBe(`/tmp/vibe-agent-bridge-${NAME}.sock`)
+    const endpoint = bridgeEndpoint("linux", "/tmp/", NAME)
+    expect(endpoint.directory).toBe(`/tmp/r3dlex-mistral-acp-${NAME}`)
+    expect(endpoint.path).toBe(`/tmp/r3dlex-mistral-acp-${NAME}/s.sock`)
+  })
+
+  test("the private directory shape always matches the sweep pattern", () => {
+    // The sweep in bridge.ts matches ENDPOINT_DIRECTORY = /^r3dlex-mistral-acp-[0-9a-f]{16}$/
+    for (const platform of ["darwin", "linux"] as const) {
+      const endpoint = bridgeEndpoint(platform, MACOS_TEMP, NAME)
+      expect(endpoint.directory).toMatch(/r3dlex-mistral-acp-[0-9a-f]{16}$/)
+      expect(endpoint.path).toBe(`${endpoint.directory}/s.sock`)
+    }
   })
 })

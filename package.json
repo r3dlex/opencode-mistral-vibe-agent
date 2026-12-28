@@ -1,10 +1,10 @@
 {
-  "name": "opencode-vibe-agent",
+  "name": "opencode-r3dlex-mistral-acp",
   "version": "0.5.3",
   "description": "Mistral Vibe as an OpenCode V2 provider: the official ACP runtime, your Vibe subscription, Vibe's agent loop with OpenCode's tools",
   "type": "module",
   "license": "MIT",
-  "author": "the opencode-vibe-agent authors",
+  "author": "the opencode-mistral-vibe-agent authors",
   "keywords": [
     "opencode",
     "opencode-plugin",
@@ -19,11 +19,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/PVLPM/opencode-vibe-agent.git"
+    "url": "git+https://github.com/r3dlex/opencode-mistral-vibe-agent.git"
   },
-  "homepage": "https://github.com/PVLPM/opencode-vibe-agent#readme",
+  "homepage": "https://github.com/r3dlex/opencode-mistral-vibe-agent#readme",
   "bugs": {
-    "url": "https://github.com/PVLPM/opencode-vibe-agent/issues"
+    "url": "https://github.com/r3dlex/opencode-mistral-vibe-agent/issues"
   },
   "exports": {
     ".": "./src/plugin.ts",

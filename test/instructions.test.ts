@@ -322,4 +322,22 @@ describe("instruction de-duplication", () => {
     }
     expect(instructionSources({}, CWD, undefined)!.projectTrusted).toBe(false)
   })
+
+  test("the workspace-trust status matrix is pinned end to end", () => {
+    write(join(CWD, "AGENTS.md"), "PROJECT RULES")
+    const text = system(projectBlock(), DATE, AGENT)
+
+    const trusted = instructionSources({}, CWD, "trusted")!
+    expect(stripLoadedInstructions(text, trusted)).toBe(system(DATE, AGENT))
+
+    const session = instructionSources({}, CWD, "session")!
+    expect(session.projectTrusted).toBe(false)
+    expect(stripLoadedInstructions(text, session)).toBe(text)
+
+    const untrusted = instructionSources({}, CWD, "untrusted")!
+    expect(stripLoadedInstructions(text, untrusted)).toBe(text)
+
+    const unreported = instructionSources({}, CWD, undefined)!
+    expect(stripLoadedInstructions(text, unreported)).toBe(text)
+  })
 })

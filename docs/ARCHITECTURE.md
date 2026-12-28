@@ -56,7 +56,7 @@ organisation-managed deployments (§5), and the ACP client's filesystem and term
 
 #### Finding the runtime
 
-- The runtime is resolved once per activation, in this order: the `binary` option, `VIBE_ACP_PATH`, the absolute entries
+- The runtime is resolved once per activation, in this order: the `binary` setting in `r3dlex-mistral-acp.json`, `VIBE_ACP_PATH`, the absolute entries
   of `PATH`, then uv's directories. Those are uv's executable directory (`UV_TOOL_BIN_DIR`, else `XDG_BIN_HOME`,
   `$XDG_DATA_HOME/../bin`, `~/.local/bin`) and, when `UV_TOOL_DIR` is set, the tool's own `bin` (`Scripts` on Windows).
 - Another application's private copy is not searched, because its version is that application's to manage. `binary` can
@@ -67,9 +67,9 @@ organisation-managed deployments (§5), and the ACP client's filesystem and term
   are resolution failures. A bad `binary` does not fall through to `PATH`: that would run an install the user did not
   choose.
 - A resolution failure does not fail activation. The provider publishes one placeholder model,
-  `vibe-agent/vibe-not-installed` or `vibe-agent/vibe-outdated`, and skips discovery and the catalogue cache. A request
-  to it streams the fix as assistant text and finishes with `stop`, and the TUI shows the same sentence as a toast
-  (§3.10). Nothing is downloaded.
+  `r3dlex-mistral-acp/vibe-not-installed` or `r3dlex-mistral-acp/vibe-outdated`, and skips discovery and the
+  catalogue cache. A request to it streams the fix as assistant text and finishes with `stop`, and the TUI shows the
+  same sentence as a toast (§3.10). Nothing is downloaded.
 - Resolution also runs `import cryptography.exceptions` in the launcher's interpreter. An install without that module
   starts, but disables every MCP server, the bridge included. Only that exact `ModuleNotFoundError` raises an `error`
   notice, which names `uv tool install --force mistral-vibe`. Any other probe result is ignored, and the runtime stays
@@ -165,7 +165,7 @@ A row holds ids, counts and hashes, never message text.
 | the saved session is missing or unreadable | is refused with an explanation |
 | the plugin retired the idle child | starts a new Vibe session from a seed, with one warning |
 | Vibe answers `cannot be reconfigured after session creation` | the same, because every retry fails the same way |
-| another process has the session open | the same |
+| another process has the session open | is refused while the hold lasts; a retry once it ends reopens the session |
 
 In every case an unproven marker refuses the turn instead, because a seed could repeat a message the old session is
 running.
@@ -175,9 +175,16 @@ running.
 - The desktop app and the background service can share a database, and plugin storage has no conditional write. A turn,
   compaction, fork or undo therefore reads the row again and compares it with the one this process last read or wrote.
 - A row another process changed or removed replaces what this process holds. The stale child is retired and the stored
-  session is reopened, or a seed starts a new one when the row is gone or Vibe will not reopen it. Pending and committed
-  notification ids, undo marks and the counted spend are kept.
-- A read that fails keeps what this process holds.
+  session is reopened, or a seed starts a new one when the row is gone or Vibe will not reopen it — except a session
+  another process holds open, which is refused rather than seeded over. Pending and committed notification ids, undo
+  marks and the counted spend are kept.
+- A marker write re-reads the row first and refuses the turn when another process moved it or the row cannot be read
+  back, so a blind overwrite cannot erase the other process's marker; a marker take-back and the invalidation
+  of a failed write leave a moved or unreadable row standing. The check and the write are still two operations, so a
+  row that moves inside that window can still be overwritten: closing it needs a conditional write or an interprocess
+  lock, both outside the migration freeze (§6).
+- A read that fails keeps what this process holds; the marker write is the fail-closed point, refusing the turn
+  rather than writing blind over a row it could not read.
 - A compaction of a moved session restarts the Vibe session from the summary on the next turn.
 - Two turns running at the same moment in both processes are not coordinated.
 
@@ -346,6 +353,12 @@ so a replaced image under the same text is a change. The key is never sent.
   shown before it.
 - `session/fork` is used only when the runtime advertises it. `_rewind/to` has no capability flag. A runtime that lacks
   either, or answers with an unexpected payload, gets the seed.
+- A fork child's first request carries OpenCode's `<fork-notice>` and waits a short grace
+  (`FORK_NOTICE_GRACE_MS`, 2 s) for the durable `session.forked` event. When the grace expires with no
+  event, the turn commits to its seed and a late event is skipped (`session.fork.skipped`, reason
+  `notice lapsed`), so a fork can never surface on a later turn and re-deliver what the seeded session
+  already answered. A first request without the notice keeps the old race: a late event can still apply
+  mid-conversation (§6).
 - OpenCode restores the workspace, so the rewind asks for `restoreFiles: false`. A fork touches no files. Edits made by
   Vibe's own tools are outside OpenCode's snapshots.
 
@@ -467,9 +480,10 @@ reported, because OpenCode has one `tokens` object per message.
 - `usage_update.cost`, Vibe's own charge in USD, is used when present. Otherwise Vibe's cumulative counters are priced
   at the models.dev rate from OpenCode's `mistral` provider, which misprices earlier calls after a model switch.
 - A `-vibe-free` model reports $0.00. A model with no known price reports nothing.
-- The TUI shows the figure in the prompt footer. It arrives through the plugin's RPC (§3.10) and the host's reactive
-  store. The element is built from the host's own `@opentui/core`, so the package has no rendering dependency. The
-  desktop app shows no cost.
+- The TUI shows the figure in the prompt footer as `Vibe ≈ $x`. That footer meters the Vibe runtime allowance, not
+  the Mistral ACP provider display name, so the label stays unchanged. It arrives through the plugin's RPC (§3.10)
+  and the host's reactive store. The element is built from the host's own `@opentui/core`, so the package has no
+  rendering dependency. The desktop app shows no cost.
 
 ### 3.7 Models and efforts
 
@@ -497,8 +511,9 @@ reported, because OpenCode has one `tokens` object per message.
 
 - The catalogue is cached for six hours (`CATALOG_TTL_MS`). A cache written by another `CATALOG_VERSION`, binary or
   runtime version is discarded.
-- Four things start a refresh: activation, a six-hour timer, `/vibe-refresh-models`, and a
-  `Model unavailable: vibe-agent/<id>` session failure. They share one run, so two never start two runtimes.
+- Four things start a refresh: activation, a six-hour timer, `/r3dlex-mistral-acp-refresh-models`, and a
+  `Model unavailable: r3dlex-mistral-acp/<id>` session failure. They share one run, so two never start two
+  runtimes.
 - The failed request is not retried, but resending it works after the refresh. That failure event exists only for
   clients of the server API. The TUI and `opencode run` reject an unknown model themselves, so they need the command or
   the timer.
@@ -512,9 +527,9 @@ reported, because OpenCode has one `tokens` object per message.
 
 #### Scratch directories
 
-- Discovery runs in a directory under `<os temp>/opencode-vibe-agent/`. That parent is used only when it is a plain
-  directory and, on POSIX, owned by this user and not writable by others. Otherwise discovery uses a
-  `vibe-agent-discovery-*` directory in the temp root.
+- Discovery runs in a directory under `<os temp>/opencode-r3dlex-mistral-acp/`. That parent is used only when it
+  is a plain directory and, on POSIX, owned by this user and not writable by others. Otherwise discovery uses a
+  `r3dlex-mistral-acp-discovery-*` directory in the temp root.
 - The directory is removed before discovery reports, with five attempts over at most 750 ms, because a child on Windows
   can still hold it. A failure logs `discovery.cleanup` and does not withhold the catalogue.
 - Each activation sweeps leftovers older than 30 minutes from both places, up to 200, one attempt each. Links and other
@@ -543,13 +558,13 @@ delivers it to Vibe as a message.
 - Its identity is the notification id. Nothing is deduplicated by content or child session.
 - The id goes into the pending set, stored in the row. On each request the `context` hook publishes the pending ids that
   request carries, with the request's message ids, under `event.options["wakes"]`. `doStream` reads them back from
-  `providerOptions["vibe-agent"]`.
+  `providerOptions["r3dlex-mistral-acp"]`.
 - One request becomes one `session/prompt` carrying every pending block in order.
 - An id leaves the pending set only when Vibe accepts a prompt that carried it, when a recovered marker proves it
   (§3.1), or when the user cancels the item. Accepted ids are stored in the row, so delivery survives a reload.
 - A request that repeats a delivered id drops it (`wake.dropped`) and runs with the rest.
-- An id whose message a `vibe-agent` compaction summarized stays pending, because the host may discard that summary. It
-  no longer keeps an idle child alive.
+- An id whose message a `r3dlex-mistral-acp` compaction summarized stays pending, because the host may discard that
+  summary. It no longer keeps an idle child alive.
 - A row restored after the `context` hook ran cannot publish its ids in that request. They are still committed if the
   accepted prompt carried them. Otherwise a later request publishes them.
 - With `hostTools` off, no ids are tracked. The hook stays registered because steering needs the message ids (§3.5).
@@ -563,8 +578,10 @@ delivers it to Vibe as a message.
 - `exports["./gui-experimental"]` is a Psychoscript folder, `src/gui-experimental/`: `plugin.toml` and a hand-written
   `init.js` with no build step. It targets contract 1.21, so it needs OpenCode 2.6.0 or newer. Older desktop apps show
   no notices.
-- The plugin id is `opencode-vibe-agent`. The desktop app refuses ids under `opencode`. The id is also the storage
-  namespace, so changing it orphans the catalogue cache and every session row.
+- The plugin id is `opencode-r3dlex-mistral-acp`. `opencode` is the host's own id namespace: `src/config.ts` records
+  that the desktop app refuses an id equal to `opencode` or nested as `opencode.*`, so a hyphenated `opencode-…`
+  package name is outside that namespace and allowed. The id is also the storage namespace, so changing it orphans
+  the catalogue cache and every session row.
 
 #### The channel
 
@@ -589,8 +606,8 @@ A server plugin has no surface of its own, so the server part registers an RPC t
 
 #### Notices
 
-- Every warning and error goes through one `Notifier` (`src/notify.ts`). It writes `[vibe-agent] <message>` to stderr
-  and the log file, and publishes the notice to the surfaces (§3.10). It never throws.
+- Every warning and error goes through one `Notifier` (`src/notify.ts`). It writes `[r3dlex-mistral-acp] <message>`
+  to stderr and the log file, and publishes the notice to the surfaces (§3.10). It never throws.
 - `info` is logged and never shown. A `warning` is shown for 8 s and an `error` for 20 s.
 - A repeat of the same level and message is dropped. The last 256 ids are remembered.
 - A command's answer (§3.7) is shown on every run and has no log line, because the refresh already wrote one if it
@@ -600,13 +617,14 @@ A server plugin has no surface of its own, so the server part registers an RPC t
 
 #### The log file
 
-- The file is `opencode-vibe-agent.log` in OpenCode's log directory, `<XDG_DATA_HOME|~/.local/share>/opencode/log` on
-  every platform. The plugin writes its own file because OpenCode does not record a plugin's stderr.
-- A line is `<ISO instant> [<pid>] [vibe-agent] <line>`. The pid separates OpenCode processes that share the file, and
-  newlines inside a notice are escaped.
-- At 1 MiB the file is renamed over `opencode-vibe-agent.log.1`. If another process blocks that on Windows, the file
-  grows to 2 MiB and then takes no more lines until a rotation works. `log.rotation_blocked` is written to stderr once
-  per process.
+- The file is `opencode-r3dlex-mistral-acp.log` in OpenCode's log directory,
+  `<XDG_DATA_HOME|~/.local/share>/opencode/log` on every platform. The plugin writes its own file because OpenCode
+  does not record a plugin's stderr.
+- A line is `<ISO instant> [<pid>] [r3dlex-mistral-acp] <line>`. The pid separates OpenCode processes that share
+  the file, and newlines inside a notice are escaped.
+- At 1 MiB the file is renamed over `opencode-r3dlex-mistral-acp.log.1`. If another process blocks that on Windows,
+  the file grows to 2 MiB and then takes no more lines until a rotation works. `log.rotation_blocked` is written to
+  stderr once per process.
 - Any other write failure disables the file for the process, after one `log.disabled` on stderr. A deleted log directory
   is recreated once per write.
 
@@ -619,16 +637,24 @@ A server plugin has no surface of its own, so the server part registers an RPC t
 
 ### 3.12 Plugin configuration file
 
-- The file is `vibe-agent.json` in OpenCode's global config directory: `OPENCODE_CONFIG_DIR` when set, even if empty,
-  otherwise `<XDG_CONFIG_HOME|~/.config>/opencode`. Windows uses the same rule, not `%APPDATA%`.
+- The file is `r3dlex-mistral-acp.json` in OpenCode's global config directory: `OPENCODE_CONFIG_DIR` when set and not
+  empty, otherwise `<XDG_CONFIG_HOME|~/.config>/opencode`. Windows uses the same rule, not `%APPDATA%`. An empty
+  `OPENCODE_CONFIG_DIR` is treated as unset: kept, it would make the settings path relative, and a relative path
+  resolves against the working directory, so a project could hand the plugin a settings file it chose
+  (docs/adr/0006-project-settings-trust.md).
 - A missing file means defaults. An unreadable one raises a warning that says so.
-- Every setting except the five below also works as a plugin option in `opencode.json`, and the file wins.
+- Only `prestart` and `idleTimeout` also work as plugin options in `opencode.json`, and the file wins over each. They
+  time a child whose executable and tool posture the file already chooses, so they select no executable and weaken no
+  permission posture. Every other setting is read from the file alone.
 
 These are read from the file only, because a cloned project's `opencode.json` can set plugin options. The same key there
 is ignored with a warning:
 
 | Setting | Why |
 | --- | --- |
+| `binary`, `args` | choose the `vibe-acp` executable a project would run (§3.1) |
+| `bridgeBinary` | chooses the JavaScript runtime that runs the host-tool bridge (§4.6) |
+| `toolMode`, `hostTools` | choose the tool posture the project's sessions run with (§4.6) |
 | `containment` | gives up kill-on-close (§3.5) |
 | `allowPayg` | can spend money (§5) |
 | `env` | can point Vibe at another home, configuration or endpoint |
@@ -744,14 +770,14 @@ refuses the edits and commands Vibe asks about. That is not a read-only guarante
 - `subagent` says in both modes that its child runs in the background, that the result arrives as a message after the
   turn ends, and that the model must not wait or poll. It also explains the `model` and `agent` arguments, and how to
   list models through `execute` after one was refused.
-- `skills/vibe-agent-host-tools/SKILL.md` is registered on OpenCode's skill domain while the plugin is active. No file
-  is written to a skill folder. A host without that domain costs a `skill.disabled` line.
+- `skills/r3dlex-mistral-acp-host-tools/SKILL.md` is registered on OpenCode's skill domain while the plugin is
+  active. No file is written to a skill folder. A host without that domain costs a `skill.disabled` line.
 
 #### The note
 
 The note opens the system block (§3.2). It says that the model runs inside OpenCode, that approvals, titles, compaction
-and slash commands belong to OpenCode, and that `/vibe-*` commands are the user's. With the bridge on it also explains
-how to call the tools.
+and slash commands belong to OpenCode, and that `/r3dlex-mistral-acp-*` commands are the user's. With the bridge on
+it also explains how to call the tools.
 
 `"opencode"` mode's note has to correct the tool list the model sees, because Vibe 3.2.x still lists `read_file`,
 `write_file`, `edit`, `bash` and `skill` and denies every call to them
@@ -799,12 +825,23 @@ The mode belongs to the child, because its environment is fixed at spawn. The sp
 
 - Vibe spawns `src/bridge.mjs` as a stdio MCP server named `opencode-host`, declared in `session/new` and
   `session/load`. It forwards calls to the plugin over a named pipe, or a unix socket on other platforms.
-- The endpoint name is random per generation. A unix socket is in the temp directory when the path fits 103 bytes, and
-  otherwise in a private directory under `/tmp`.
+- The endpoint name is random per generation. On non-Windows the unix socket always lives inside a private directory
+  created mode 0700 (ticket 03, docs/adr/0007-local-pipe-hardening.md) — under the platform temp directory when the
+  whole path fits 103 bytes, otherwise under `/tmp` — and the socket itself is chmod 0600 after bind. A socket
+  directly in a shared temp root is never produced. Windows named pipes carry no mode bits; their default ACL grants
+  access to the creating user only.
 - The token is an HMAC of the session id under a per-generation secret. It travels only in the server's environment,
   never in its arguments, which other processes can list. A hello that names another session is refused.
+- NDJSON frames are bounded at `MAX_FRAME_BYTES` (1 MiB) on both sides of the pipe (ticket 03). A peer that exceeds
+  the bound without completing a line is disconnected — the plugin destroys the socket, the bridge destroys the plugin
+  socket or exits on stdin overflow — and the close fails exactly the parks that transport carried.
 - Every declaration has a new nonce in its arguments. Vibe caches discovered tools by command and arguments, and a cache
   hit would answer without starting the bridge.
+- A `tools/list` the plugin does not answer within the hold (2 s) is answered with a JSON-RPC error naming
+  the wait, never an empty list: Vibe never re-lists, so an empty answer would cost the session its tools with no
+  visible failure. The same error answers a list still held when the plugin connection closes. A `tools/call`
+  that arrives while no list has arrived is refused as an `isError` result, because the session advertised
+  nothing.
 - A crashed host leaves its unix endpoint behind. Each activation removes those older than 30 minutes that belong to
   this user and answer no connection, up to 200.
 
@@ -935,8 +972,9 @@ own question form, so there is no second interface.
 
 - Authentication stays in Vibe. The plugin never reads, stores or forwards a credential, identifies itself honestly to
   Vibe, and has no paid-API fallback.
-- Before the first prompt of a Vibe session, and after a model change, the plugin reads `identity/read` and
-  `account/read`. Everything here must hold, and anything missing, malformed or unknown refuses the prompt:
+- Before every prompt, the plugin reads `identity/read` and `account/read`. Everything here must hold, and
+  anything missing, malformed or unknown refuses the prompt. No earlier check is reused: the credential may have
+  expired since the last turn.
   - the identity has an id;
   - the account status is `ready`;
   - the plan kind is `chat`, and the plan is not `Team`, which is organisation-managed;
@@ -973,9 +1011,22 @@ Both modes:
 - A steer cancels the running turn. What it streamed stays, and the interrupted answer is not continued (§3.5).
 - A plugin reload ends a running turn (§3.8).
 - A session whose last delivery cannot be proven stays refused, to avoid running a message twice (§3.1).
+- Discovery restores the model it captured before inspecting levels, and that restore can still overwrite a newer
+  choice another process made meanwhile: ACP offers no conditional write and no read of the durable value, so closing
+  it needs a contract change or an interprocess lock, both outside the migration freeze (§3.7).
+- The marker write's moved-row check and its write are two operations, so a row that moves inside that window
+  can still be overwritten (§3.1).
+- The acknowledgement and the settle of a taken turn write the delivered count without a moved-row check and are
+  left unchanged: after Vibe accepted the prompt, skipping the write leaves the accepted delivery unrecorded, and
+  the marker that would let a restart prove it may already be a foreign row's, while writing blind can erase
+  a foreign row's marker. Choosing between the two needs a conditional write or an interprocess lock, both
+  outside the migration freeze (§3.1).
+- A lineage restart removes the stored row without a moved-row check (§3.1).
 - A model Vibe's catalogue does not describe keeps OpenCode's 200,000-token default window (§3.7).
-- Project-level `session.compaction.buffer` had no effect in either of two live workspaces, so automatic compaction
-  depends on the model's published limits.
+- Project-level `session.compaction.buffer` had no effect in either of two live workspaces because the key path is
+  wrong: OpenCode V2 reads top-level `compaction.buffer`. Automatic compaction also depends on the model's published
+  limits and on Vibe's own `auto_compact_threshold` (catalogue default 400,000 on 1M-window models) compacting before
+  OpenCode's ceiling when the configured buffer leaves a higher ceiling (§3.3, §3.7).
 - Skills OpenCode describes and skills Vibe discovers can both be listed to the model in `"vibe"` mode.
 - Deliberate stops (`end_turn`, `cancelled`, `refusal`, `max_turn_requests`) finish with `stop`, and `max_tokens` with
   `length`. OpenCode would show `other` as a provider failure.
@@ -999,3 +1050,43 @@ Both modes:
 - OpenCode's `edit` and `write` have no undo per call. Its session snapshots and revert still apply.
 
 Not verified in a live run: the desktop app's notices (§3.10).
+
+## 7. Zero-trust seams and enforcement
+
+Migration freeze is active under docs/adr/0005-migration-freeze.md; docs/SEAMS.md is the canonical identity and existing-seam registry. This section appended the zero-trust review without renumbering the contracts above. A trust seam is a point where data or capability crosses between modules or principals with different trust. Origin alone never makes input authoritative.
+
+| Seam | Hostile peer assumed | Required evidence |
+| --- | --- | --- |
+| OpenCode host and project options | A cloned project, host reload or another plugin | Project-reachable options cannot select executables or weaken permissions; ARC-001 separates identities. |
+| Plugin to vibe-acp | A compromised runtime and its descendants | ACP input is parsed at the wire seam; credentials stay in Vibe; containment failure refuses spawn. |
+| Vibe to stdio MCP bridge | The model and prompt-injected tool calls | Only advertised tools run; refusals are isError results; OpenCode permission remains authoritative. |
+| Bridge to plugin pipe | Any local pipe client | Session-bound HMAC authentication, private 0700 directory with socket mode 0600, and bounded NDJSON frames are implemented (ticket 03, ARC-004). Same-uid stolen-token impersonation remains a documented residual — the token travels in the child's environment, which same-uid processes can read, and no available channel carries a secret a same-uid thief cannot also read. Ticket 03 stays blocked on this residual. |
+| Plugin to storage | Another process or plugin | Plugin namespaces are distinct; delivery markers need atomic transitions and replay proof under ticket 05. |
+| Settings and environment | Project files, cwd, direnv and writable PATH entries | File-only keys cannot be bypassed; empty config overrides cannot select cwd files; binary resolution is canonical. |
+| CI and publishing | Runners, actions, npm and downloaded tools | ARC-002 requires defined scripts, commit-SHA actions and exact tool versions; native artifacts need recorded digests. |
+| Workspace instructions | An untrusted repository and its instruction files | The workspace-trust matrix is pinned end to end under ticket 08: trusted strips the project block, session (the documented deliberate override — Vibe loads the file but only the durable trusted report is accepted as proof), untrusted and unreported all keep it. |
+| Host shim to Rust core | A compromised or buggy sidecar and local peers | A versioned, authenticated, private NDJSON interface with golden tests is required before behavior moves. |
+
+### Verified controls to preserve
+
+- Windows Job Object assignment is verified before the child runs; containment failure kills the just-spawned child and refuses activation. POSIX containment owns the process group.
+- Credential and billing views fail closed. The plugin never reads or copies the user's Vibe credential, and MISTRAL_API_KEY is removed from the final child environment.
+- Permission relay uses allow_once, correlates session and tool-call IDs, and cancels mismatches. A disconnected bridge refuses the call.
+- Unknown-outcome turns and unproven delivery markers refuse retry rather than risking duplicate execution.
+- Storage rows contain ids, counts and hashes rather than message text. Logs are bounded and sanitised. Ticket 08 classified the off-shape secret fixtures: JSON-member secrets ("api_key": "value") and URL-embedded credentials (scheme://user:pass@host) are now redacted by dedicated patterns in src/redact.ts; a short opaque token with no secret-naming word beside it remains a documented residual — redacting every mid-length alphanumeric string would flag hashes, ids and ordinary words, so the doubt goes to the operator rather than guessing at the text.
+
+### Host shim and Rust core
+
+OpenCode continues to load the thin host shim because its current plugin contract evaluates TypeScript/JavaScript in process. The shim owns host registration, hooks, permission assertions and the LanguageModelV3 facade. Portable ACP, session, stream, containment and bridge behavior moves behind a versioned interface only after its golden tests pass.
+
+The sidecar seam must not repeat the current pipe weaknesses: no env-only bearer authentication, no shared-temp endpoint, no unbounded frame and no relative binary path. Native binary resolution is canonical and release artifacts record their digests. Moving containment or redaction requires the same fail-closed behavior and golden cases, not merely equivalent-looking code.
+
+### Enforcement map
+
+- ADR 0003 and ARC-001 enforce Mistral ACP identity and mutable-namespace separation.
+- ADR 0004 and ARC-002 enforce defined workflow scripts and immutable action/tool inputs.
+- ARC-003 and docs/adr/0006-project-settings-trust.md enforce the file-only settings keys and the empty config override.
+- Tickets 02 through 08 own the runtime and protocol evidence that static rules cannot prove. Their blocked status means the target is not represented as already enforced.
+- AGENTS.md requires every agent to read scoped ADRs, run the staged architecture check and supply red-before/green-after fixtures. Current CI and Lefthook execute Archgate directly while Superman CI remains a draft.
+
+A static namespace or workflow rule is necessary but not sufficient. Zero-trust acceptance requires the corresponding runtime evidence at the same seam.

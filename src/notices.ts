@@ -36,7 +36,7 @@ export type Notice = {
 }
 
 /** The title every notice carries, so one is recognisable at a glance. */
-export const NOTICE_TITLE = "Vibe Agent"
+export const NOTICE_TITLE = "Mistral ACP"
 
 /**
  * How long a toast stays up. An error is the one a user has to act on, so it holds for the
@@ -209,7 +209,7 @@ export class CostChannel {
  *
  * `pending` is the replay: a surface calls it once, when it starts, and shows what it answers.
  * `notice` is the live channel: every notice accepted afterwards is emitted as
- * `rpc.opencode-vibe-agent.notice`. The id is the plugin's, so one plugin's events cannot be
+ * `rpc.opencode-r3dlex-mistral-acp.notice`. The id is the plugin's, so one plugin's events cannot be
  * mistaken for another's.
  */
 export const NOTICES_RPC = {

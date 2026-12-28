@@ -22,6 +22,7 @@ import { workspaceTrust } from "../src/acp/client.ts"
 import {
   HELD_SECOND_TURN,
   MemoryStorage,
+  TWO_MODELS,
   alive,
   asking,
   conversation,
@@ -213,6 +214,31 @@ describe("delivery accounting", () => {
       expect(h.prompts()).toHaveLength(2)
       await h.dispose()
     }
+  })
+
+  test("a stderr quotation does not make an internal error pre-admission", async () => {
+    const storage = new MemoryStorage()
+    const h = harness(
+      {
+        turns: [
+          [{ text: "a" }],
+          [{ failPrompt: "it broke", failCode: -32000, failStderr: "RuntimeError: a turn is already running" }],
+        ],
+        silent: true,
+      },
+      { storage },
+    )
+    await driveTurn(h.sessions, { prompt: userPrompt("one") })
+    await h.settle({ prompt: conversation("one", "two") })
+
+    expect(storage.values.get(STORAGE_SESSION + "session-1")).toMatchObject({
+      seen: { count: 1 },
+      inflight: { count: 2 },
+    })
+    expect(h.entries("cancel")).toHaveLength(0)
+    expect(h.events.filter((event) => event.event === "turn.orphan_retry")).toHaveLength(0)
+    expect(h.prompts()).toHaveLength(2)
+    await h.dispose()
   })
 
   test("a recovery that cannot be recorded does not run the request", async () => {
@@ -961,16 +987,14 @@ describe("A6 persistence", () => {
     "This session is open in another Vibe window. Close it there, then try again.",
   ]
 
-  test.each(HELD)("a session another process has open is continued on a seed: %s", async (error) => {
+  test.each(HELD)("a session another process has open is refused, never seeded over: %s", async (error) => {
     const storage = new MemoryStorage()
     seeded(storage, userPrompt("one"))
     const h = harness({ load: { error }, turns: [[{ text: "ok" }]] }, { storage })
     const result = await h.settle({ prompt: conversation("one", "two") })
-    expect(result.error).toBeUndefined()
-    expect(h.prompts()).toHaveLength(1)
-    for (const message of ["one", "two"]) expect(h.prompts()[0]).toContain(message)
-    expect(h.notified).toHaveLength(1)
-    expect(h.notified[0]?.message).toContain("because another process has it open")
+    expect(String(result.error)).toContain("owned by another live process")
+    expect(h.prompts()).toHaveLength(0)
+    expect(h.entries("recv").filter((entry) => entry.method === "session/new")).toHaveLength(0)
     await h.dispose()
   })
 
@@ -1999,7 +2023,7 @@ describe("A7 foreign provider history", () => {
     const { history, h } = opening(answers)
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
     history.push(
-      storedAssistant("a1", spoken("OK"), "vibe-agent"),
+      storedAssistant("a1", spoken("OK"), "r3dlex-mistral-acp"),
       storedUser("u2", "two"),
       storedAssistant("a2", spoken(answer)),
     )
@@ -2087,7 +2111,7 @@ describe("A7 foreign provider history", () => {
 
     // Another provider answered the second message, with a tool round of its own.
     history.push(
-      storedAssistant("a1", spoken("OK"), "vibe-agent"),
+      storedAssistant("a1", spoken("OK"), "r3dlex-mistral-acp"),
       storedUser("u2", "two"),
       storedRound("a2"),
     )
@@ -2121,7 +2145,7 @@ describe("A7 foreign provider history", () => {
     )
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
     history.push(
-      storedAssistant("a1", spoken("OK"), "vibe-agent"),
+      storedAssistant("a1", spoken("OK"), "r3dlex-mistral-acp"),
       storedUser("u2", "two"),
       storedAssistant("a2", spoken("The number is 4729.")),
     )
@@ -2151,7 +2175,7 @@ describe("A7 foreign provider history", () => {
   test("a switch that left no foreign answer sends nothing extra", async () => {
     const { history, h } = opening(["first", "second"])
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
-    history.push(storedAssistant("a1", spoken("first"), "vibe-agent"), storedUser("u2", "two"))
+    history.push(storedAssistant("a1", spoken("first"), "r3dlex-mistral-acp"), storedUser("u2", "two"))
     expect(text(await driveTurn(h.sessions, { prompt: conversation("one", "two") }))).toBe("second")
 
     // The other provider answered nothing, so the next message is the whole prompt.
@@ -2171,7 +2195,7 @@ describe("A7 foreign provider history", () => {
     // Away again: the same session catches up on the fourth message's answer alone.
     history.push(
       storedUser("u3", "three"),
-      storedAssistant("a3", spoken("second"), "vibe-agent"),
+      storedAssistant("a3", spoken("second"), "r3dlex-mistral-acp"),
       storedUser("u4", "four"),
       storedAssistant("a4", spoken("another")),
     )
@@ -2203,7 +2227,7 @@ describe("A7 foreign provider history", () => {
   test("a history that cannot be lined up is seeded, not guessed at", async () => {
     const history: HistoryMessage[] = [
       storedUser("u1", "one"),
-      storedAssistant("a1", spoken("OK"), "vibe-agent"),
+      storedAssistant("a1", spoken("OK"), "r3dlex-mistral-acp"),
       storedUser("u2", "an edited message"),
       storedAssistant("a2", spoken("The number is 4729.")),
     ]
@@ -2234,7 +2258,7 @@ describe("A7 foreign provider history", () => {
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
     // Another provider answered the message Vibe already had, so the command is the only
     // message still undelivered.
-    history.push(storedAssistant("a1", spoken("OK"), "vibe-agent"), storedAssistant("a2", spoken("forty-seven")))
+    history.push(storedAssistant("a1", spoken("OK"), "r3dlex-mistral-acp"), storedAssistant("a2", spoken("forty-seven")))
 
     // A delta ahead of the command would stop Vibe reading the prompt as one (§3.2).
     await driveTurn(h.sessions, { prompt: conversation("one", "/usage") })
@@ -2262,7 +2286,7 @@ describe("A7 foreign provider history", () => {
     const { history, h } = opening(["first", "second"])
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
     history.push(
-      storedAssistant("a1", spoken("first"), "vibe-agent"),
+      storedAssistant("a1", spoken("first"), "r3dlex-mistral-acp"),
       storedUser("u2", "two"),
       // A reasoning-only turn: Vibe has nothing to read from it, and re-seeding every turn
       // over it would cost the cache for a turn it could never receive.
@@ -2373,7 +2397,7 @@ describe("A7 foreign provider history", () => {
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
 
     history.push(
-      storedAssistant("a1", spoken("OK"), "vibe-agent"),
+      storedAssistant("a1", spoken("OK"), "r3dlex-mistral-acp"),
       storedUser("u2", "", [{ mime: "image/png" }]),
       storedAssistant("a2", spoken("a cat")),
     )
@@ -2406,7 +2430,7 @@ describe("A7 foreign provider history", () => {
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
 
     history.push(
-      storedAssistant("f1", spoken("Right."), "vibe-agent"),
+      storedAssistant("f1", spoken("Right."), "r3dlex-mistral-acp"),
       storedUser("u9", "and this", [{ mime: "image/tiff" }]),
       storedAssistant("f2", spoken("a diagram nobody sent")),
     )
@@ -2459,7 +2483,7 @@ describe("A7 foreign provider history", () => {
       await driveTurn(h.sessions, { prompt: userPrompt("one") })
 
       history.push(
-        storedAssistant("a1", spoken("OK"), "vibe-agent"),
+        storedAssistant("a1", spoken("OK"), "r3dlex-mistral-acp"),
         ...item.between,
         storedAssistant("a2", spoken("The number is 4729.")),
       )
@@ -3555,7 +3579,7 @@ describe("session control", () => {
     const result = await h.settle({ prompt: userPrompt("one") })
     expect(result.error).toHaveProperty(
       "message",
-      'vibe-agent: Vibe rejected the model option "test-model", so the request is refused ' +
+      'r3dlex-mistral-acp: Vibe rejected the model option "test-model", so the request is refused ' +
         `(vibe-acp session/set_config_option failed: ${SAVE_DENIED})`,
     )
     expect(writes(h, "model")).toHaveLength(5)
@@ -3617,10 +3641,7 @@ describe("session control", () => {
     // confirms the mode while the model the user chose is no longer in force.
     // `ask` differs from Vibe's own default mode, so the write does happen.
     const h = harness({
-      models: [
-        { id: "test-model", name: "Test", thinking: ["low"] },
-        { id: "other", name: "Other", thinking: ["low"] },
-      ],
+      models: TWO_MODELS,
       modeSelectsModel: "other",
       turns: [[{ text: "a" }]],
     })
@@ -3636,10 +3657,7 @@ describe("session control", () => {
 
   test("an unsolicited profile switch is re-applied on the next turn, and the gate re-read", async () => {
     const h = harness({
-      models: [
-        { id: "test-model", name: "Test", thinking: ["low"] },
-        { id: "other", name: "Other", thinking: ["low"] },
-      ],
+      models: TWO_MODELS,
       turns: [
         // Vibe moves itself off this provider's selection while the turn runs.
         [{ text: "a" }, { profile: { model: "other", mode: "auto-approve" } }],
@@ -3678,10 +3696,7 @@ describe("session control", () => {
 
   test("an effective model change re-reads the credential gate", async () => {
     const h = harness({
-      models: [
-        { id: "test-model", name: "Test", thinking: ["low"] },
-        { id: "other", name: "Other", thinking: ["low"] },
-      ],
+      models: TWO_MODELS,
       turns: [[{ text: "a" }], [{ text: "b" }]],
     })
     await driveTurn(h.sessions, { prompt: userPrompt("one") })

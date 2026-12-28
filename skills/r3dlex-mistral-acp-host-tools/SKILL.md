@@ -1,5 +1,5 @@
 ---
-name: vibe-agent-host-tools
+name: r3dlex-mistral-acp-host-tools
 description: Use when a Vibe session inside OpenCode needs OpenCode's own tools: which tool mode this session runs in, delegating with mcp_opencode_host.subagent instead of agents.spawn, a model id written as provider/model#variant, a wrong model id that says it is not available, running a long command, tracking todos with todowrite, asking the user with question, loading a skill, or deciding whether to wait for a background child.
 ---
 
@@ -50,7 +50,7 @@ In `opencode` mode a command goes through `tools.mcp_opencode_host.shell`, await
 ## Delegating with `subagent`
 
 - `agent`: a subagent, never a primary agent. OpenCode's built-ins are `general` for multi-step work and `explore` for read-only codebase search; a setup can remove them and add its own. A primary agent fails with `Agent <name> cannot run as a subagent`, and an unknown name with `Unknown agent: <name>`.
-- `model`: `provider/model`, or `provider/model#variant` to pin a variant, as in `vibe-agent/zai-glm-5-3-flash#high`. A model the user names goes in exactly as written, and the call goes out at once. Leave `model` out when the user names none, so the child runs on the agent's own model.
+- `model`: `provider/model`, or `provider/model#variant` to pin a variant, as in `r3dlex-mistral-acp/zai-glm-5-3-flash#high`. A model the user names goes in exactly as written, and the call goes out at once. Leave `model` out when the user names none, so the child runs on the agent's own model.
 - `description`: 3-5 words, shown to the user.
 - `prompt`: the whole task. The child starts with fresh context, so restate every file, constraint and expected result.
 - `sessionID`: pass the id an earlier call returned to send that child a follow-up.
@@ -58,7 +58,7 @@ In `opencode` mode a command goes through `tools.mcp_opencode_host.shell`, await
 Only a refusal earns a lookup: a call fails with `Model "<provider>/<id>" is not available.` and starts nothing. Then run this `code` in `execute`, `await tools.mcp_opencode_host.execute({ code })` from `run_typescript`:
 
 ```js
-const r = await tools.opencode.models({ provider: "vibe-agent", query: "flash" })
+const r = await tools.opencode.models({ provider: "r3dlex-mistral-acp", query: "flash" })
 return r
 ```
 
@@ -69,7 +69,7 @@ The child runs in the background. The call returns a `sessionID` at once, and th
 One complete call:
 
 ```js
-{ agent: "general", description: "audit the parser", model: "vibe-agent/zai-glm-5-3-flash#high", prompt: "Read src/parse.ts and list every place a parse error is swallowed. Report file:line and the fix for each, and change no files." }
+{ agent: "general", description: "audit the parser", model: "r3dlex-mistral-acp/zai-glm-5-3-flash#high", prompt: "Read src/parse.ts and list every place a parse error is swallowed. Report file:line and the fix for each, and change no files." }
 ```
 
 ## When you are the child

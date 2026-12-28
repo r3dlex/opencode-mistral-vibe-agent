@@ -10,6 +10,12 @@ All notable changes to this project are documented here. The format follows
 
 - **The README is a short introduction.** Settings, usage and troubleshooting moved to `docs/CONFIGURATION.md`,
   `docs/USAGE.md` and `docs/TROUBLESHOOTING.md`, which ship in the package.
+- **The package, plugin and provider are renamed.** The package and plugin id is `opencode-r3dlex-mistral-acp`, the
+  provider id `r3dlex-mistral-acp`, so model ids are `r3dlex-mistral-acp/<model>`. The settings file is
+  `r3dlex-mistral-acp.json`, the log `opencode-r3dlex-mistral-acp.log` with its `.log.1` backup, the skill
+  `r3dlex-mistral-acp-host-tools`, and the commands `/r3dlex-mistral-acp-usage`, `-mcp`, `-reload`, `-log` and
+  `-refresh-models`. Settings under the old names are not read: rename `vibe-agent.json` to keep them, and use the
+  new command names in place of `/vibe-*`.
 
 ### Fixed
 

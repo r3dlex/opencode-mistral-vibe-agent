@@ -14,7 +14,7 @@ const check = (condition, message) => {
   if (!condition) failures.push(message);
 };
 
-check(manifest.name === "opencode-vibe-agent", `package name must be opencode-vibe-agent, found ${manifest.name}.`);
+check(manifest.name === "opencode-r3dlex-mistral-acp", `package name must be opencode-r3dlex-mistral-acp, found ${manifest.name}.`);
 check(
   typeof manifest.version === "string" && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(manifest.version),
   `version must be a plain semver, found ${JSON.stringify(manifest.version)}.`,

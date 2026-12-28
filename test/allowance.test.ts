@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test"
 import { decideAllowance, requireIdentity, Refused } from "../src/acp/sessions.ts"
-import { conversation, harness, settleTurn, userPrompt, type Settled } from "./lib/harness.ts"
+import { TWO_MODELS, conversation, harness, settleTurn, userPrompt, type Harness, type Settled } from "./lib/harness.ts"
 
 /** The budget every admitted fixture carries: literally `paygEnabled: false`. */
 const NO_PAYG = { usagePercentage: 12.5, resetAt: "2026-12-01T00:00:00Z", paygEnabled: false }
@@ -132,8 +132,8 @@ describe("A3 the gate runs before any prompt", () => {
   // the stream error the turn dies on, and both are one line in the log — with the marker
   // `Notifier` composes, not the one the sentence already carries.
   for (const [name, script, expected] of [
-    ["a read that threw", { failIdentity: true }, "vibe-agent: the credential check failed, so the request is refused ("],
-    ["a gate that decided", { account: { ...CHAT, status: "unavailable" } }, "vibe-agent: Vibe reports the account status "],
+    ["a read that threw", { failIdentity: true }, "r3dlex-mistral-acp: the credential check failed, so the request is refused ("],
+    ["a gate that decided", { account: { ...CHAT, status: "unavailable" } }, "r3dlex-mistral-acp: Vibe reports the account status "],
   ] as const) {
     test(`${name} reports one line without repeating the sentence's marker`, async () => {
       const h = harness({ ...script, turns: [[{ text: "no" }]] })
@@ -145,34 +145,28 @@ describe("A3 the gate runs before any prompt", () => {
       // The sentence is §5's refusal, unchanged: the stream error the turn dies on.
       expect(reported?.message.startsWith(expected)).toBe(true)
       // And the line is that sentence minus the marker `Notifier` composes, so it appears once.
-      expect(reported?.options).toEqual({ line: reported?.message.slice("vibe-agent: ".length) })
+      expect(reported?.options).toEqual({ line: reported?.message.slice("r3dlex-mistral-acp: ".length) })
       expect(result.error).toBeInstanceOf(Refused)
       await h.dispose()
     })
   }
 
-  test("an identity read that fails is a refusal, not a default", async () => {
-    const h = harness({ failIdentity: true, turns: [[{ text: "no" }]] })
-    const result = await h.settle({ prompt: userPrompt("go") })
-    expect(String((result.error as Error).message)).toMatch(/credential check failed/)
-    expect(h.prompts()).toHaveLength(0)
-    await h.dispose()
-  })
-
-  test("an account read that fails is a refusal, not a default", async () => {
-    const h = harness({ failAccount: true, turns: [[{ text: "no" }]] })
-    const result = await h.settle({ prompt: userPrompt("go") })
-    expect(String((result.error as Error).message)).toMatch(/credential check failed/)
-    expect(h.prompts()).toHaveLength(0)
-    await h.dispose()
-  })
+  for (const [name, script] of [
+    ["an identity read", { failIdentity: true }],
+    ["an account read", { failAccount: true }],
+  ] as const) {
+    test(`${name} that fails is a refusal, not a default`, async () => {
+      const h = harness({ ...script, turns: [[{ text: "no" }]] })
+      const result = await h.settle({ prompt: userPrompt("go") })
+      expect(String((result.error as Error).message)).toMatch(/credential check failed/)
+      expect(h.prompts()).toHaveLength(0)
+      await h.dispose()
+    })
+  }
 
   test("a model switch pushed during the account read refuses the turn and drops the attestation", async () => {
     const h = harness({
-      models: [
-        { id: "test-model", name: "Test", thinking: ["low"] },
-        { id: "other", name: "Other", thinking: ["low"] },
-      ],
+      models: TWO_MODELS,
       switchOnAccount: "other",
       turns: [[{ text: "must not run" }]],
     })
@@ -184,12 +178,9 @@ describe("A3 the gate runs before any prompt", () => {
     await h.dispose()
   })
 
-  test("the gate is read once per session and again after a model change", async () => {
+  test("the gate is read before every prompt, not cached per session", async () => {
     const h = harness({
-      models: [
-        { id: "test-model", name: "Test", thinking: ["low"] },
-        { id: "other", name: "Other", thinking: ["low"] },
-      ],
+      models: TWO_MODELS,
       turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]],
     })
     // The gate's own decisions, which the wire count cannot separate from the follow read
@@ -197,15 +188,15 @@ describe("A3 the gate runs before any prompt", () => {
     const checks = (): number => h.events.filter((event) => event.event === "allowance.checked").length
     await settleTurn(h.sessions, { prompt: userPrompt("one") })
     expect(checks()).toBe(1)
-    // A later turn on the same model reuses the answer it already checked.
+    // A later turn on the same model re-runs the gate: the credential may have expired
     await settleTurn(h.sessions, { prompt: conversation("one", "two") })
-    expect(checks()).toBe(1)
-    // An effective model change re-reads it.
-    await settleTurn(h.sessions, { prompt: conversation("one", "two", "three"), model: "other" })
     expect(checks()).toBe(2)
-    // Two gate reads and one follow read per turn: the allowance is read again after the turn
-    // that spent it, and that reading never stands in for the gate.
-    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(5)
+    // An effective model change also re-reads it.
+    await settleTurn(h.sessions, { prompt: conversation("one", "two", "three"), model: "other" })
+    expect(checks()).toBe(3)
+    // One gate read and one follow read per turn: the allowance is read before the prompt
+    // and again after the turn that spent it.
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(6)
     await h.dispose()
   })
 })
@@ -256,12 +247,12 @@ const PAST_DAY = "2020-01-01"
 
 /** The refusal `allowPayg: false` raises, with the reset day the answer names. */
 const GUARD = (day?: string): string =>
-  "vibe-agent: your Vibe allowance is used up and pay-as-you-go is off in vibe-agent.json. " +
+  "r3dlex-mistral-acp: your Vibe allowance is used up and pay-as-you-go is off in r3dlex-mistral-acp.json. " +
   (day === undefined ? "Remove that setting." : `Remove that setting, or wait for the reset on ${day}.`)
 
 /** The explanation Mistral's usage-limit error is translated into. */
 const EXPLAINED = (day?: string): string =>
-  "vibe-agent: the Vibe allowance on this account is used up, so Vibe refused the turn. Turn pay-as-you-go " +
+  "r3dlex-mistral-acp: the Vibe allowance on this account is used up, so Vibe refused the turn. Turn pay-as-you-go " +
   "on for Vibe in the Mistral dashboard at admin.mistral.ai to bill the next one to your top-up credit" +
   (day === undefined ? "." : `, or wait for the reset on ${day}.`)
 
@@ -270,12 +261,12 @@ const USAGE_LIMIT = "You're out of Vibe allowance."
 
 /**
  * A refusal as `notify` receives it: the sentence the turn fails with, and the log line, which
- * is that sentence without the `vibe-agent:` marker `Notifier` composes for itself (§3.11).
+ * is that sentence without the `r3dlex-mistral-acp:` marker `Notifier` composes for itself (§3.11).
  */
 const refusal = (message: string) => ({
   level: "error" as const,
   message,
-  options: { line: message.replace(/^vibe-agent: /, "") },
+  options: { line: message.replace(/^r3dlex-mistral-acp: /, "") },
 })
 
 /** One `budget` view, with the reset day only when the case wants the account to name one. */
@@ -297,6 +288,15 @@ const account = (usagePercentage: number, paygEnabled: boolean, resetAt?: string
 function refusalText(result: Settled): string {
   // SAFETY: the assertion each caller makes is the one that establishes this `Refused`.
   return (result.error as Refused).message
+}
+
+const TWO_TURNS = [[{ text: "a" }], [{ text: "b" }]] as const
+
+async function secondTurnAfterFirstPasses(h: Harness): Promise<Settled> {
+  const first = await h.settle({ prompt: userPrompt("one") })
+  expect(first.error).toBeUndefined()
+  expect(h.prompts()).toHaveLength(1)
+  return settleTurn(h.sessions, { prompt: conversation("one", "two") })
 }
 
 describe("the allowance the account reports", () => {
@@ -426,11 +426,7 @@ describe("allowPayg: false", () => {
       { accountByRead: [account(99.9, false, FUTURE_RESET), account(100.4, false, FUTURE_RESET)], turns: [[{ text: "a" }]] },
       { allowPayg: false },
     )
-    const first = await h.settle({ prompt: userPrompt("one") })
-    expect(first.error).toBeUndefined()
-    expect(h.prompts()).toHaveLength(1)
-
-    const second = await settleTurn(h.sessions, { prompt: conversation("one", "two") })
+    const second = await secondTurnAfterFirstPasses(h)
     expect(refusalText(second)).toBe(GUARD(FUTURE_DAY))
     expect(h.prompts()).toHaveLength(1)
     await h.dispose()
@@ -499,4 +495,52 @@ describe("allowPayg: false", () => {
     await h.dispose()
   })
 
+})
+
+describe("a stale account check after the gate passed", () => {
+  test("an account that becomes unavailable after the gate is re-checked on the next turn", async () => {
+    const ready = account(12.5, false, FUTURE_RESET)
+    const unavailable = { ...CHAT, status: "unavailable", budget: budget(12.5, false, FUTURE_RESET) }
+    const h = harness({ accountByRead: [ready, unavailable], turns: TWO_TURNS })
+    const second = await secondTurnAfterFirstPasses(h)
+    expect(second.error).toBeInstanceOf(Refused)
+    expect(refusalText(second)).toMatch(/account status/)
+    expect(h.prompts()).toHaveLength(1)
+    await h.dispose()
+  })
+
+  test("a follow read that fails with a credential error clears the gate for the next turn", async () => {
+    const h = harness({
+      failAccountReads: [
+        { read: 1, message: "missing api key" },
+        { read: 2, message: "missing api key" },
+        { read: 3, message: "missing api key" },
+      ],
+      turns: TWO_TURNS,
+    })
+    const second = await secondTurnAfterFirstPasses(h)
+    expect(second.error).toBeDefined()
+    expect(h.prompts()).toHaveLength(1)
+    await h.dispose()
+  })
+
+  test("a credential that expires between turns is caught by the next turn's gate", async () => {
+    const h = harness({
+      failAccountReads: [{ read: 2, message: "missing api key" }],
+      turns: TWO_TURNS,
+    })
+    const second = await secondTurnAfterFirstPasses(h)
+    expect(second.error).toBeDefined()
+    expect(h.prompts()).toHaveLength(1)
+    await h.dispose()
+  })
+
+  test("a successful later turn re-reads the account rather than using a cached attestation", async () => {
+    const h = harness({ turns: TWO_TURNS })
+    await h.settle({ prompt: userPrompt("one") })
+    await settleTurn(h.sessions, { prompt: conversation("one", "two") })
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(4)
+    expect(h.events.filter((event) => event.event === "allowance.checked")).toHaveLength(2)
+    await h.dispose()
+  })
 })

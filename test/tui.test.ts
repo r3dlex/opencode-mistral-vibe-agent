@@ -17,7 +17,7 @@ describe("the TUI startup toast", () => {
     const home = mkdtempSync(join(tmpdir(), "vibe-tui-home-"))
     try {
       const toast = await startupToast({}, { env: { PATH: "" }, home })
-      expect(toast?.title).toBe("Vibe Agent")
+      expect(toast?.title).toBe("Mistral ACP")
       expect(toast?.message).toContain("uv tool install mistral-vibe")
       expect(toast?.message).toContain("VIBE_ACP_PATH")
     } finally {
@@ -25,12 +25,14 @@ describe("the TUI startup toast", () => {
     }
   })
 
-  test("a runtime below the floor says so, and the configured binary is the one judged", async () => {
+  test("a runtime below the floor says so, and the file's binary is the one judged", async () => {
     const dir = mkdtempSync(join(tmpdir(), "vibe-tui-bin-"))
     try {
       const exe = join(dir, "vibe-acp.exe")
       writeFileSync(exe, "", "utf8")
-      const toast = await startupToast({ binary: exe }, { env: {}, home: tmpdir(), run: async () => "vibe-acp 3.1.4\r\n" })
+      const settings = join(dir, "r3dlex-mistral-acp.json")
+      writeFileSync(settings, JSON.stringify({ binary: exe }), "utf8")
+      const toast = await startupToast({}, { env: {}, home: tmpdir(), settings, run: async () => "vibe-acp 3.1.4\r\n" })
       expect(toast?.message).toContain("3.1.4")
       expect(toast?.message).toContain("uv tool upgrade mistral-vibe")
     } finally {
@@ -43,9 +45,26 @@ describe("the TUI startup toast", () => {
     try {
       const exe = join(dir, "vibe-acp.exe")
       writeFileSync(exe, "", "utf8")
-      expect(await startupToast({ binary: exe }, { env: {}, home: tmpdir(), run: async () => "vibe-acp 3.2.2\r\n" })).toBeUndefined()
+      const settings = join(dir, "r3dlex-mistral-acp.json")
+      writeFileSync(settings, JSON.stringify({ binary: exe }), "utf8")
+      expect(await startupToast({}, { env: {}, home: tmpdir(), settings, run: async () => "vibe-acp 3.2.2\r\n" })).toBeUndefined()
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("a plugin option cannot choose the binary the toast probes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vibe-tui-option-"))
+    const home = mkdtempSync(join(tmpdir(), "vibe-tui-option-home-"))
+    try {
+      const exe = join(dir, "vibe-acp.exe")
+      writeFileSync(exe, "", "utf8")
+      const toast = await startupToast({ binary: exe }, { env: { PATH: "" }, home, run: async () => "vibe-acp 3.1.4\r\n" })
+      expect(toast?.message).toContain("uv tool install mistral-vibe")
+      expect(toast?.message).not.toContain("3.1.4")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+      rmSync(home, { recursive: true, force: true })
     }
   })
 })
@@ -67,7 +86,7 @@ describe("what the TUI entry shows at startup", () => {
     try {
       const exe = join(directory, "vibe-acp.exe")
       writeFileSync(exe, "", "utf8")
-      const settings = join(directory, "vibe-agent.json")
+      const settings = join(directory, "r3dlex-mistral-acp.json")
       writeFileSync(settings, file(exe), "utf8")
       await body({ directory, exe, settings })
     } finally {
@@ -96,18 +115,22 @@ describe("what the TUI entry shows at startup", () => {
     )
   })
 
-  test("the file's `binary` is the one judged, not the option OpenCode passed", async () => {
+  test("the file's `binary` is the one judged, and the option is ignored with a warning", async () => {
     // The host hands a server-reported TUI entry no plugin options at all, so a toast that
     // read only `options` judged a different runtime than the one the server refused. The
-    // file is what both parts read, and it wins.
+    // file is what both parts read, and it wins; the option earns the file-only warning, so
     await withRig(
       (exe) => JSON.stringify({ binary: exe }),
       async (rig) => {
         const shown = await notices(rig, { binary: join(rig.directory, "nowhere", "vibe-acp") }, "3.1.9")
-        expect(shown).toHaveLength(1)
-        expect(shown[0]?.level).toBe("error")
-        expect(shown[0]?.message).toContain("3.1.9")
-        expect(shown[0]?.message).toContain("uv tool upgrade mistral-vibe")
+        expect(shown).toHaveLength(2)
+        expect(shown[0]?.level).toBe("warning")
+        expect(shown[0]?.message).toBe(
+          `r3dlex-mistral-acp: the plugin option "binary" is ignored: it is read only from ${rig.settings}`,
+        )
+        expect(shown[1]?.level).toBe("error")
+        expect(shown[1]?.message).toContain("3.1.9")
+        expect(shown[1]?.message).toContain("uv tool upgrade mistral-vibe")
       },
     )
   })
@@ -131,7 +154,7 @@ describe("what the TUI entry shows at startup", () => {
       async (rig) => {
         const shown = await notices(rig, { containment: "taskkill" }, "3.2.2")
         expect(shown.map((notice) => notice.message)).toEqual([
-          `vibe-agent: the plugin option "containment" is ignored: it is read only from ${rig.settings}`,
+          `r3dlex-mistral-acp: the plugin option "containment" is ignored: it is read only from ${rig.settings}`,
         ])
       },
     )
@@ -144,7 +167,7 @@ describe("what the TUI entry shows at startup", () => {
 describe("the notices the TUI shows", () => {
   const directory = mkdtempSync(join(tmpdir(), "vibe-tui-surface-"))
   const exe = join(directory, "vibe-acp.exe")
-  const settings = join(directory, "vibe-agent.json")
+  const settings = join(directory, "r3dlex-mistral-acp.json")
   writeFileSync(exe, "", "utf8")
   writeFileSync(settings, JSON.stringify({ binary: exe }), "utf8")
 
@@ -211,10 +234,10 @@ describe("the notices the TUI shows", () => {
   test("it subscribes to the plugin's own event, and shows one that arrives on it", async () => {
     const rig = surface({})
     await rig.start()
-    expect(rig.subscribed).toEqual(["rpc.opencode-vibe-agent.notice"])
-    rig.deliver({ id: "error-1", level: "error", title: "Vibe Agent", message: "discovery.failed stopped", at: 1 })
+    expect(rig.subscribed).toEqual(["rpc.opencode-r3dlex-mistral-acp.notice"])
+    rig.deliver({ id: "error-1", level: "error", title: "Mistral ACP", message: "discovery.failed stopped", at: 1 })
     expect(rig.shown).toEqual([
-      { title: "Vibe Agent", message: "discovery.failed stopped", variant: "error", duration: 20_000 },
+      { title: "Mistral ACP", message: "discovery.failed stopped", variant: "error", duration: 20_000 },
     ])
   })
 
@@ -230,12 +253,12 @@ describe("the notices the TUI shows", () => {
     const started = rig.start()
     expect(rig.order).toEqual(["subscribe", "pending"])
 
-    const raised = { id: "error-1", level: "error" as const, title: "Vibe Agent", message: "discovery.failed stopped", at: 1 }
+    const raised = { id: "error-1", level: "error" as const, title: "Mistral ACP", message: "discovery.failed stopped", at: 1 }
     rig.deliver(raised)
     // The replay answers with the same notice the event carried: one problem, one toast.
     answer({ notices: [raised] })
     await started
-    expect(rig.shown).toEqual([{ title: "Vibe Agent", message: "discovery.failed stopped", variant: "error", duration: 20_000 }])
+    expect(rig.shown).toEqual([{ title: "Mistral ACP", message: "discovery.failed stopped", variant: "error", duration: 20_000 }])
   })
 
   test("the replay shows what the server raised before this process started", async () => {
@@ -247,8 +270,8 @@ describe("the notices the TUI shows", () => {
           {
             id: "warning-1",
             level: "warning",
-            title: "Vibe Agent",
-            message: `vibe-agent: the plugin option "containment" is ignored: it is read only from ${settings}`,
+            title: "Mistral ACP",
+            message: `r3dlex-mistral-acp: the plugin option "containment" is ignored: it is read only from ${settings}`,
             at: 1,
           },
         ],
@@ -321,7 +344,7 @@ describe("the notices the TUI shows", () => {
     const rig = surface({
       pending: async () => ({
         notices: [
-          { id: "info-1", level: "info", title: "Vibe Agent", message: "runtime.resolved /x/vibe-acp v3.2.0", at: 1 },
+          { id: "info-1", level: "info", title: "Mistral ACP", message: "runtime.resolved /x/vibe-acp v3.2.0", at: 1 },
         ],
       }),
     })

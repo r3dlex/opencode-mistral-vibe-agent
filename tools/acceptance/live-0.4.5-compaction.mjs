@@ -59,7 +59,7 @@ const providerUpdates = (file) => {
  */
 async function prepare(ctx, sessionID) {
   try {
-    await ctx.waitFor(() => /\[vibe-agent\] runtime\.(resolved|placeholder)/.test(ctx.tapText()), {
+    await ctx.waitFor(() => /\[r3dlex-mistral-acp\] runtime\.(resolved|placeholder)/.test(ctx.tapText()), {
       timeoutMs: 25000,
       intervalMs: 1000,
       label: "activation",

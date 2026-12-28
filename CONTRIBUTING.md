@@ -64,7 +64,7 @@ bun run test                          # the suite
 bun run test test/sessions.test.ts    # one file
 ```
 
-Test temp directories live under one root, `<os temp>/ova-tests/<pid>-<4 hex>`, which the `bunfig.toml` preload
+Test temp directories live under one root, `<os temp>/r3ma-tests/<pid>-<4 hex>`, which the `bunfig.toml` preload
 (`test/lib/temp-root.ts`) creates and points `os.tmpdir()` and the temp variables at before any test module loads - so a
 `mkdtempSync` in a test lands there with no per-test teardown, and so does a child spawned with the suite's own
 environment (`env: { ...process.env }`; Bun passes its startup snapshot instead when `env` is omitted). A detached
@@ -85,7 +85,7 @@ Live checks are opt-in and run against a real OpenCode server and a real `vibe-a
 ```sh
 node tools/acceptance/live-session.mjs \
   --plugin-root <checkout> --vibe-acp <path-to-vibe-acp> --opencode <path-to-opencode> \
-  --model vibe-agent/<catalog-id>#<variant> \
+  --model r3dlex-mistral-acp/<catalog-id>#<variant> \
   --prompt-file <prompt.md> --out <run-dir>
 ```
 

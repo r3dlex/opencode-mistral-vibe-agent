@@ -1,7 +1,7 @@
 // Where this plugin's own lines go (ARCHITECTURE §3.11).
 //
-// OpenCode does not record a plugin's stderr, so the `[vibe-agent]` line is only readable
-// in a file this plugin writes itself: `opencode-vibe-agent.log` in the host's log
+// OpenCode does not record a plugin's stderr, so the `[r3dlex-mistral-acp]` line is only readable
+// in a file this plugin writes itself: `opencode-r3dlex-mistral-acp.log` in the host's log
 // directory, appended by every process, rotated at 1 MiB into one backup. The bounds are
 // the contract — at most the cap plus one line per file, at most 2 MiB in the live file even
 // when the platform refuses the rotation, at most 200 debug notes per activation, 400
@@ -50,12 +50,29 @@ function own(): string {
 }
 
 /** A log with the clock and the pid pinned, and its stderr half collected. */
-function rig(directory = own()) {
+function rigWith(directory: string, flush: "sync" | "buffered") {
   const lines: string[] = []
   return {
     directory,
     lines,
-    log: new LogFile({ directory, write: (line) => lines.push(line), now: () => NOW, pid: PID }),
+    log: new LogFile({ directory, write: (line) => lines.push(line), now: () => NOW, pid: PID, flush }),
+  }
+}
+
+function rig(directory = own()) {
+  return rigWith(directory, "sync")
+}
+
+function buffered(directory = own()) {
+  return rigWith(directory, "buffered")
+}
+
+async function drained(directory: string, expected: number): Promise<void> {
+  const deadline = Date.now() + 5_000
+  while (Date.now() < deadline) {
+    const path = join(directory, LOG_FILE)
+    if (existsSync(path) && linesOf(path).length >= expected) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
   }
 }
 
@@ -124,9 +141,9 @@ describe("the log directory", () => {
 describe("one line", () => {
   test("it is stamped with the instant and the pid, in the one file this plugin keeps", () => {
     const { directory, log } = rig()
-    log.line("[vibe-agent] runtime.resolved /usr/local/bin/vibe-acp v3.2.0")
+    log.line("[r3dlex-mistral-acp] runtime.resolved /usr/local/bin/vibe-acp v3.2.0")
     expect(linesOf(join(directory, LOG_FILE))).toEqual([
-      `${STAMP} [${PID}] [vibe-agent] runtime.resolved /usr/local/bin/vibe-acp v3.2.0`,
+      `${STAMP} [${PID}] [r3dlex-mistral-acp] runtime.resolved /usr/local/bin/vibe-acp v3.2.0`,
     ])
     // One file, and no second one for this process: the owner's requirement is a log a
     // maintainer can find, not a directory of them.
@@ -135,8 +152,8 @@ describe("one line", () => {
 
   test("stderr is written first and carries no stamp, exactly as it did before", () => {
     const { lines, log } = rig()
-    log.line("[vibe-agent] catalog.empty discovery returned no model")
-    expect(lines).toEqual(["[vibe-agent] catalog.empty discovery returned no model"])
+    log.line("[r3dlex-mistral-acp] catalog.empty discovery returned no model")
+    expect(lines).toEqual(["[r3dlex-mistral-acp] catalog.empty discovery returned no model"])
   })
 
   test("a notice that carries a child's stderr tail is still one stamped line in the file", () => {
@@ -145,10 +162,10 @@ describe("one line", () => {
     // the instant and the pid (§3.11) — so the tail is escaped there, while stderr keeps the
     // reading it always had.
     const { directory, lines, log } = rig()
-    const tail = "[vibe-agent] discovery.failed [stderr: boom\n  at once\n]"
+    const tail = "[r3dlex-mistral-acp] discovery.failed [stderr: boom\n  at once\n]"
     log.line(tail)
     expect(linesOf(join(directory, LOG_FILE))).toEqual([
-      `${STAMP} [${PID}] [vibe-agent] discovery.failed [stderr: boom\\n  at once\\n]`,
+      `${STAMP} [${PID}] [r3dlex-mistral-acp] discovery.failed [stderr: boom\\n  at once\\n]`,
     ])
     expect(lines).toEqual([tail])
   })
@@ -156,19 +173,19 @@ describe("one line", () => {
   test("the host's log directory is created when the host has written none", () => {
     const directory = join(own(), "log")
     const log = new LogFile({ directory, write: () => {}, now: () => NOW, pid: PID })
-    log.line("[vibe-agent] skill.registered opencode-vibe-agent")
-    expect(linesOf(join(directory, LOG_FILE))).toEqual([`${STAMP} [${PID}] [vibe-agent] skill.registered opencode-vibe-agent`])
+    log.line("[r3dlex-mistral-acp] skill.registered r3dlex-mistral-acp-host-tools")
+    expect(linesOf(join(directory, LOG_FILE))).toEqual([`${STAMP} [${PID}] [r3dlex-mistral-acp] skill.registered r3dlex-mistral-acp-host-tools`])
   })
 
   test("a directory the host removed under a running process is made again, and costs the line nothing", () => {
     const { directory, lines, log } = rig()
-    log.line("[vibe-agent] skill.registered opencode-vibe-agent")
+    log.line("[r3dlex-mistral-acp] skill.registered r3dlex-mistral-acp-host-tools")
     // The directory is made once per process rather than once per line, so a host that
     // cleans its logs out from under a plugin is the one case that has to make it again.
     rmSync(directory, { recursive: true, force: true })
-    log.line("[vibe-agent] catalog.empty discovery returned no model")
+    log.line("[r3dlex-mistral-acp] catalog.empty discovery returned no model")
     expect(linesOf(join(directory, LOG_FILE))).toEqual([
-      `${STAMP} [${PID}] [vibe-agent] catalog.empty discovery returned no model`,
+      `${STAMP} [${PID}] [r3dlex-mistral-acp] catalog.empty discovery returned no model`,
     ])
     // A directory that had to be made again is not a write that cannot be made: no note, and
     // the file keeps serving the lines after this one.
@@ -184,7 +201,7 @@ describe("one line", () => {
         `import { LogFile } from ${JSON.stringify(LOG_SOURCE)}`,
         "const [directory, tag] = process.argv.slice(2)",
         "const log = new LogFile({ directory })",
-        "for (let index = 0; index < 25; index += 1) log.line(`[vibe-agent] turn.queued ${tag}-${index}`)",
+        "for (let index = 0; index < 25; index += 1) log.line(`[r3dlex-mistral-acp] turn.queued ${tag}-${index}`)",
         "",
       ].join("\n"),
       "utf8",
@@ -211,28 +228,28 @@ describe("rotation", () => {
     const { directory, log } = rig()
     writeFileSync(join(directory, LOG_FILE), "x".repeat(LOG_LIMIT + 1))
     writeFileSync(join(directory, LOG_BACKUP), "the backup before this one")
-    log.line("[vibe-agent] discovery.failed no runtime")
+    log.line("[r3dlex-mistral-acp] discovery.failed no runtime")
     // The old backup is replaced, not appended to, and the live file starts from this line.
     expect(readFileSync(join(directory, LOG_BACKUP), "utf8")).toBe("x".repeat(LOG_LIMIT + 1))
-    expect(linesOf(join(directory, LOG_FILE))).toEqual([`${STAMP} [${PID}] [vibe-agent] discovery.failed no runtime`])
+    expect(linesOf(join(directory, LOG_FILE))).toEqual([`${STAMP} [${PID}] [r3dlex-mistral-acp] discovery.failed no runtime`])
   })
 
   test("the pair is at most two mebibytes: the line that crosses the cap is not rotated", () => {
     const { directory, log } = rig()
     writeFileSync(join(directory, LOG_FILE), "x".repeat(LOG_LIMIT))
-    log.line("[vibe-agent] catalog.failed the cache could not be written")
+    log.line("[r3dlex-mistral-acp] catalog.failed the cache could not be written")
     // Exactly at the cap is not past it, so this line lands in the live file…
     expect(existsSync(join(directory, LOG_BACKUP))).toBe(false)
     expect(readFileSync(join(directory, LOG_FILE), "utf8")).toStartWith("x".repeat(LOG_LIMIT))
     // …and the next one finds it past the cap and rotates first.
-    log.line("[vibe-agent] catalog.empty discovery returned no model")
+    log.line("[r3dlex-mistral-acp] catalog.empty discovery returned no model")
     expect(existsSync(join(directory, LOG_BACKUP))).toBe(true)
-    expect(linesOf(join(directory, LOG_FILE))).toEqual([`${STAMP} [${PID}] [vibe-agent] catalog.empty discovery returned no model`])
+    expect(linesOf(join(directory, LOG_FILE))).toEqual([`${STAMP} [${PID}] [r3dlex-mistral-acp] catalog.empty discovery returned no model`])
   })
 
   test("appending never grows past the cap, across more than one rotation", () => {
     const { directory, log } = rig()
-    const line = `[vibe-agent] turn.queued ${"y".repeat(4_000)}`
+    const line = `[r3dlex-mistral-acp] turn.queued ${"y".repeat(4_000)}`
     const stamped = `${STAMP} [${PID}] ${line}\n`
     // 800 lines of 4 kB rotate the file twice, so the bound is asserted across rotations and
     // not only before the first.
@@ -252,17 +269,17 @@ describe("a rotation the platform refuses", () => {
     const { lines, log, live, notes } = refused()
     // A line's worth below the ceiling: this one lands, and it is the last that can.
     writeFileSync(live, "x".repeat(LOG_CEILING - 8))
-    const landing = "[vibe-agent] catalog.empty discovery returned no model"
+    const landing = "[r3dlex-mistral-acp] catalog.empty discovery returned no model"
     const stamped = `${STAMP} [${PID}] ${landing}\n`
     log.line(landing)
     expect(readFileSync(live, "utf8")).toBe("x".repeat(LOG_CEILING - 8) + stamped)
     // Nothing has been refused yet, because a file under the ceiling may still grow to it.
     expect(notes()).toEqual([])
 
-    for (let index = 0; index < 5; index += 1) log.line(`[vibe-agent] turn.queued refused-${index}`)
+    for (let index = 0; index < 5; index += 1) log.line(`[r3dlex-mistral-acp] turn.queued refused-${index}`)
     // The file the rotation cannot free is not written to any more, at the exact byte it stopped.
     expect(readFileSync(live, "utf8")).toBe("x".repeat(LOG_CEILING - 8) + stamped)
-    expect(notes()).toEqual([`[vibe-agent] log.rotation_blocked ${live} ${LOG_CEILING - 8 + stamped.length} bytes`])
+    expect(notes()).toEqual([`[r3dlex-mistral-acp] log.rotation_blocked ${live} ${LOG_CEILING - 8 + stamped.length} bytes`])
     // Five lines, five readings on stderr: the bound costs the file, never the notice.
     expect(lines.filter((line) => line.includes("turn.queued refused-"))).toHaveLength(5)
   })
@@ -270,29 +287,29 @@ describe("a rotation the platform refuses", () => {
   test("appends resume when a rotation succeeds, and the note is not repeated", () => {
     const { directory, log, live, notes, release } = refused()
     writeFileSync(live, "x".repeat(LOG_CEILING))
-    log.line("[vibe-agent] catalog.failed the cache could not be written")
+    log.line("[r3dlex-mistral-acp] catalog.failed the cache could not be written")
     expect(readFileSync(live, "utf8")).toBe("x".repeat(LOG_CEILING))
     expect(notes()).toHaveLength(1)
 
     release()
-    log.line("[vibe-agent] catalog.empty discovery returned no model")
+    log.line("[r3dlex-mistral-acp] catalog.empty discovery returned no model")
     // The file that had grown is the backup, and the live file starts again from this line.
     expect(readFileSync(join(directory, LOG_BACKUP), "utf8")).toBe("x".repeat(LOG_CEILING))
-    expect(linesOf(live)).toEqual([`${STAMP} [${PID}] [vibe-agent] catalog.empty discovery returned no model`])
+    expect(linesOf(live)).toEqual([`${STAMP} [${PID}] [r3dlex-mistral-acp] catalog.empty discovery returned no model`])
     expect(notes()).toHaveLength(1)
   })
 
   test("appends resume when another process rotated the file away while this one was refused", () => {
     const { directory, log, live } = refused()
     writeFileSync(live, "x".repeat(LOG_CEILING))
-    log.line("[vibe-agent] catalog.failed the cache could not be written")
+    log.line("[r3dlex-mistral-acp] catalog.failed the cache could not be written")
     expect(readFileSync(live, "utf8")).toBe("x".repeat(LOG_CEILING))
 
     // A peer that could rotate took the oversized file: nothing here is past the cap any
     // more, so this process's own refused rotation no longer costs the line.
     renameSync(live, join(directory, LOG_BACKUP))
-    log.line("[vibe-agent] runtime.placeholder no runtime was found")
-    expect(linesOf(live)).toEqual([`${STAMP} [${PID}] [vibe-agent] runtime.placeholder no runtime was found`])
+    log.line("[r3dlex-mistral-acp] runtime.placeholder no runtime was found")
+    expect(linesOf(live)).toEqual([`${STAMP} [${PID}] [r3dlex-mistral-acp] runtime.placeholder no runtime was found`])
   })
 })
 
@@ -302,9 +319,9 @@ describe("the debug stream", () => {
     // Words with spaces, so the cap is what bounds this payload rather than the token rule.
     log.debug("park.refused", { why: "word ".repeat(200) })
     const [line] = linesOf(join(directory, LOG_FILE))
-    expect(line).toStartWith(`${STAMP} [${PID}] [vibe-agent] park.refused {`)
+    expect(line).toStartWith(`${STAMP} [${PID}] [r3dlex-mistral-acp] park.refused {`)
     // 1000 characters of payload kept down to 400 and one ellipsis, whatever it held.
-    const payload = line?.slice(`${STAMP} [${PID}] [vibe-agent] park.refused `.length)
+    const payload = line?.slice(`${STAMP} [${PID}] [r3dlex-mistral-acp] park.refused `.length)
     expect(payload ?? "").toHaveLength(DEBUG_TEXT + 1)
     expect(payload ?? "").toEndWith("…")
     expect(payload ?? "").toStartWith('{"why":"word word ')
@@ -313,7 +330,7 @@ describe("the debug stream", () => {
   test("a key-shaped token in a payload is redacted, so a note cannot carry a credential", () => {
     const { directory, log } = rig()
     log.debug("tools.received", { note: "A".repeat(40) })
-    expect(readFileSync(join(directory, LOG_FILE), "utf8")).toContain(`[vibe-agent] tools.received {"note":"[redacted]"}`)
+    expect(readFileSync(join(directory, LOG_FILE), "utf8")).toContain(`[r3dlex-mistral-acp] tools.received {"note":"[redacted]"}`)
   })
 
   test("one activation writes 200 notes, then one line saying how many it dropped", () => {
@@ -322,12 +339,12 @@ describe("the debug stream", () => {
     for (let index = 0; index < 3; index += 1) log.debug("turn.queued", { sessionID: `dropped${index}` })
     const lines = linesOf(join(directory, LOG_FILE))
     // Dropped while the activation runs, counted in one line when it ends.
-    expect(lines.filter((line) => line.includes("[vibe-agent] turn.queued "))).toHaveLength(DEBUG_LINES)
+    expect(lines.filter((line) => line.includes("[r3dlex-mistral-acp] turn.queued "))).toHaveLength(DEBUG_LINES)
     expect(lines).toHaveLength(DEBUG_LINES)
     log.dispose()
     expect(linesOf(join(directory, LOG_FILE))).toEqual([
       ...lines,
-      `${STAMP} [${PID}] [vibe-agent] debug.suppressed 3`,
+      `${STAMP} [${PID}] [r3dlex-mistral-acp] debug.suppressed 3`,
     ])
   })
 
@@ -343,7 +360,7 @@ describe("the debug stream", () => {
     dropped.log.dispose()
     expect(
       linesOf(join(dropped.directory, LOG_FILE)).filter((line) => line.includes("debug.suppressed")),
-    ).toEqual([`${STAMP} [${PID}] [vibe-agent] debug.suppressed 1`])
+    ).toEqual([`${STAMP} [${PID}] [r3dlex-mistral-acp] debug.suppressed 1`])
   })
 })
 
@@ -353,16 +370,16 @@ describe("a file that cannot be written", () => {
     // A directory where the file goes: the append fails the way a permission problem or a
     // full disk does, and no case here has to depend on either.
     mkdirSync(join(directory, LOG_FILE))
-    log.line("[vibe-agent] runtime.placeholder no runtime was found")
-    expect(lines[0]).toBe("[vibe-agent] runtime.placeholder no runtime was found")
-    expect(lines[1]).toStartWith("[vibe-agent] log.disabled ")
+    log.line("[r3dlex-mistral-acp] runtime.placeholder no runtime was found")
+    expect(lines[0]).toBe("[r3dlex-mistral-acp] runtime.placeholder no runtime was found")
+    expect(lines[1]).toStartWith("[r3dlex-mistral-acp] log.disabled ")
     expect(lines[1]).toContain("EISDIR")
 
     // Disabled for the rest of the process: the next line is stderr and nothing else, and
     // the note is not repeated for it.
-    log.line("[vibe-agent] catalog.empty discovery returned no model")
+    log.line("[r3dlex-mistral-acp] catalog.empty discovery returned no model")
     expect(lines).toHaveLength(3)
-    expect(lines[2]).toBe("[vibe-agent] catalog.empty discovery returned no model")
+    expect(lines[2]).toBe("[r3dlex-mistral-acp] catalog.empty discovery returned no model")
   })
 })
 
@@ -371,9 +388,9 @@ describe("what a notice writes", () => {
     const { directory, lines, log } = rig()
     const notifier = new Notifier({ write: (line) => log.line(line) })
     notifier.notify("warning", "hostTools.disabled no JavaScript runtime")
-    expect(lines).toEqual(["[vibe-agent] hostTools.disabled no JavaScript runtime"])
+    expect(lines).toEqual(["[r3dlex-mistral-acp] hostTools.disabled no JavaScript runtime"])
     expect(readFileSync(join(directory, LOG_FILE), "utf8")).toBe(
-      `${STAMP} [${PID}] [vibe-agent] hostTools.disabled no JavaScript runtime\n`,
+      `${STAMP} [${PID}] [r3dlex-mistral-acp] hostTools.disabled no JavaScript runtime\n`,
     )
   })
 
@@ -383,5 +400,74 @@ describe("what a notice writes", () => {
     notifier.notify("warning", "skill.disabled no skill surface")
     notifier.notify("warning", "skill.disabled no skill surface")
     expect(linesOf(join(directory, LOG_FILE))).toHaveLength(1)
+  })
+})
+
+describe("the buffered flush", () => {
+  test("a buffered line is stderr first and reaches the file with the same stamp once the drain runs", async () => {
+    const { directory, lines, log } = buffered()
+    log.line("[r3dlex-mistral-acp] runtime.resolved /usr/local/bin/vibe-acp v3.2.0")
+    expect(lines).toEqual(["[r3dlex-mistral-acp] runtime.resolved /usr/local/bin/vibe-acp v3.2.0"])
+    expect(existsSync(join(directory, LOG_FILE))).toBe(false)
+    await drained(directory, 1)
+    expect(linesOf(join(directory, LOG_FILE))).toEqual([
+      `${STAMP} [${PID}] [r3dlex-mistral-acp] runtime.resolved /usr/local/bin/vibe-acp v3.2.0`,
+    ])
+  })
+
+  test("a buffered line past the cap rotates first, the way the synchronous path does", async () => {
+    const { directory, log } = buffered()
+    writeFileSync(join(directory, LOG_FILE), "x".repeat(LOG_LIMIT + 1))
+    writeFileSync(join(directory, LOG_BACKUP), "the backup before this one")
+    log.line("[r3dlex-mistral-acp] discovery.failed no runtime")
+    expect(readFileSync(join(directory, LOG_FILE), "utf8")).toBe("x".repeat(LOG_LIMIT + 1))
+    await drained(directory, 1)
+    expect(readFileSync(join(directory, LOG_BACKUP), "utf8")).toBe("x".repeat(LOG_LIMIT + 1))
+    expect(linesOf(join(directory, LOG_FILE))).toEqual([
+      `${STAMP} [${PID}] [r3dlex-mistral-acp] discovery.failed no runtime`,
+    ])
+  })
+
+  test("a buffered write that cannot be made costs one stderr note and disables the file", async () => {
+    const { directory, lines, log } = buffered()
+    mkdirSync(join(directory, LOG_FILE))
+    log.line("[r3dlex-mistral-acp] runtime.placeholder no runtime was found")
+    expect(lines.some((line) => line.includes("log.disabled"))).toBe(false)
+    const deadline = Date.now() + 5_000
+    while (Date.now() < deadline && !lines.some((line) => line.includes("log.disabled"))) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    expect(lines[0]).toBe("[r3dlex-mistral-acp] runtime.placeholder no runtime was found")
+    expect(lines[1]).toStartWith("[r3dlex-mistral-acp] log.disabled ")
+    expect(lines[1]).toContain("EISDIR")
+  })
+
+  test("a burst of log lines does not stall the shared event loop", async () => {
+    const directory = own()
+    const log = new LogFile({ directory, write: () => {}, flush: "buffered" })
+    const bound = 400
+    const start = performance.now()
+    let firedAt = -1
+    setTimeout(() => {
+      firedAt = performance.now()
+    }, 50)
+    for (let index = 0; index < 50_000; index += 1) {
+      log.line(`[r3dlex-mistral-acp] turn.queued burst-${index}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, bound))
+    expect(firedAt - start).toBeLessThan(bound)
+    const deadline = Date.now() + 15_000
+    while (Date.now() < deadline) {
+      const path = join(directory, LOG_FILE)
+      const count = existsSync(path) ? linesOf(path).length : 0
+      if (count > 0 && (linesOf(path)[count - 1] ?? "").endsWith("burst-49999")) break
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    const live = linesOf(join(directory, LOG_FILE))
+    expect(live.length).toBeGreaterThan(0)
+    const first = 50_000 - live.length
+    const suffix = live.map((line) => line.slice(line.lastIndexOf("burst-"))).join("\n")
+    const expected = Array.from({ length: live.length }, (_, index) => `burst-${first + index}`).join("\n")
+    expect(suffix).toBe(expected)
   })
 })

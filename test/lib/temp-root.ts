@@ -15,7 +15,7 @@
 // anything outside its own process tree; a run whose own parent kills it can take the
 // janitor with it, and that root is swept at the start of the next run instead.
 //
-// Nothing outside `<os temp>/ova-tests/` is ever touched.
+// Nothing outside `<os temp>/r3ma-tests/` is ever touched.
 
 import { spawn } from "node:child_process"
 import { mkdirSync } from "node:fs"
@@ -28,7 +28,7 @@ const JANITOR_CAP_MS = 60 * 60 * 1000
 
 // A preload can be loaded again by a re-executed worker, and a second root would only
 // add a directory to clean: the first one stays this process's temp directory.
-const scope = globalThis as typeof globalThis & { vibeAgentTestTempRoot?: string }
+const scope = globalThis as typeof globalThis & { r3dlexMistralAcpTestTempRoot?: string }
 
 /** A root name nobody holds yet: `mkdirSync` is atomic, so a collision is simply retried. */
 function makeRoot(parent: string): string {
@@ -71,7 +71,7 @@ function install(): void {
   // The plugin's log directory is `<XDG_DATA_HOME>/opencode/log`, so an activation in a test
   // appends under this root rather than to the log directory of the machine running the suite.
   process.env.XDG_DATA_HOME = root
-  scope.vibeAgentTestTempRoot = root
+  scope.r3dlexMistralAcpTestTempRoot = root
 }
 
-if (scope.vibeAgentTestTempRoot === undefined) install()
+if (scope.r3dlexMistralAcpTestTempRoot === undefined) install()

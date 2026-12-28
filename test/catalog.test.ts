@@ -433,13 +433,13 @@ describe("A2 discovery", () => {
       expect(created).toBeDefined()
       // One parent for every discovery directory, so a sweep has exactly one place to
       // look and nothing else in the temp directory is ever in reach.
-      expect(dirname(created!)).toBe(join(tmpdir(), "opencode-vibe-agent"))
+      expect(dirname(created!)).toBe(join(tmpdir(), "opencode-r3dlex-mistral-acp"))
       expect(basename(created!)).toStartWith("discovery-")
       expect(existsSync(created!)).toBe(false)
     })
 
     test("a directory an earlier host abandoned is swept, a fresh one is kept", async () => {
-      const parent = join(tmpdir(), "opencode-vibe-agent")
+      const parent = join(tmpdir(), "opencode-r3dlex-mistral-acp")
       mkdirSync(parent, { recursive: true })
       const past = new Date(Date.now() - 2 * 60 * 60 * 1000)
       // What a host killed mid-refresh leaves: an empty directory past the horizon.
@@ -472,7 +472,7 @@ describe("A2 discovery", () => {
       // A fixed path under the temp directory is the one thing something else can
       // pre-create. On a shared `/tmp` a link there would otherwise aim the sweep at
       // another user's tree; discovery refuses the parent and still discovers.
-      const parent = join(tmpdir(), "opencode-vibe-agent")
+      const parent = join(tmpdir(), "opencode-r3dlex-mistral-acp")
       const target = join(tmpdir(), "vibe-link-target")
       const project = join(target, "a-real-project")
       mkdirSync(project, { recursive: true })

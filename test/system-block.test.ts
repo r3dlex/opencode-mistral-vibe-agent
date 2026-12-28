@@ -315,7 +315,7 @@ describe("the system block after a session's first prompt", () => {
       "Use the skill tool to load a skill when a task matches its description.",
       "<available_skills>",
       "  <skill>",
-      "    <id>vibe-agent-host-tools</id>",
+      "    <id>r3dlex-mistral-acp-host-tools</id>",
       "  </skill>",
       "</available_skills>",
     ].join("\n")

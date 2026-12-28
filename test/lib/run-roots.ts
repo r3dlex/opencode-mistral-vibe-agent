@@ -16,7 +16,7 @@ import { lstatSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 
 /** The one parent a run's root lives under. */
-export const RUN_ROOT_PARENT = "ova-tests"
+export const RUN_ROOT_PARENT = "r3ma-tests"
 
 /** A root whose name carries no pid is swept only once it is this old. */
 export const RUN_ROOT_TTL_MS = 30 * 60 * 1000
@@ -49,7 +49,7 @@ export function runRootSuffix(): string {
 
 /** The bridge test's unix socket: short, because it sits under the run root. */
 export function bridgeSocketPath(temp: string, id: string): string {
-  return join(temp, `ova-b-${id}.sock`)
+  return join(temp, `r3ma-b-${id}.sock`)
 }
 
 /** A process that still exists is a run that may still need its root. */

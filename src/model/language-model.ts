@@ -1,4 +1,4 @@
-// `LanguageModelV3` for vibe-agent (ARCHITECTURE §3.2, §3.3, §3.8).
+// `LanguageModelV3` for r3dlex-mistral-acp (ARCHITECTURE §3.2, §3.3, §3.8).
 //
 // Streaming only, like claude-agent. `doStream` reads the provider-scoped headers
 // the plugin's `model.request` hook wrote — the request kind, the effective agent
@@ -40,7 +40,7 @@ import { make as converter } from "./convert.ts"
  * served the model has been reloaded and the cached model outlived it.
  */
 const NO_GENERATION =
-  "vibe-agent: no live plugin generation backs this request, because OpenCode keeps a cached Vibe model after the " +
+  "r3dlex-mistral-acp: no live plugin generation backs this request, because OpenCode keeps a cached Vibe model after the " +
   "plugin that served it was reloaded, and nothing was sent to Vibe: reload the location or restart OpenCode to " +
   "recover it."
 
@@ -56,7 +56,7 @@ export class VibeLanguageModel implements LanguageModelV3 {
 
   async doGenerate(_options: LanguageModelV3CallOptions): Promise<never> {
     throw new Error(
-      "vibe-agent: this provider streams only, so a non-streaming request is refused. Vibe keeps its own " +
+      "r3dlex-mistral-acp: this provider streams only, so a non-streaming request is refused. Vibe keeps its own " +
         "title, and OpenCode's compaction is answered by this plugin's own hook rather than by a model: point " +
         `${UTILITY_SETTING.title} in your OpenCode configuration. Nothing was sent to Vibe.`,
     )
@@ -172,11 +172,11 @@ function route(headers: Record<string, string | undefined>): Routed {
 
 /** Why a request carries no usable ingress, or `undefined` when it does. */
 function refuse(headers: Record<string, string | undefined>): string | undefined {
-  if (!headers[SESSION_HEADER]) return "vibe-agent: the request carries no OpenCode session id, so it is refused"
+  if (!headers[SESSION_HEADER]) return "r3dlex-mistral-acp: the request carries no OpenCode session id, so it is refused"
   if (!parseKind(headers[KIND_HEADER])) {
-    return "vibe-agent: the request carries no valid request kind, so it is refused"
+    return "r3dlex-mistral-acp: the request carries no valid request kind, so it is refused"
   }
-  if (!headers[AGENT_HEADER]) return "vibe-agent: the request carries no agent binding, so it is refused"
+  if (!headers[AGENT_HEADER]) return "r3dlex-mistral-acp: the request carries no agent binding, so it is refused"
   return undefined
 }
 
@@ -217,7 +217,7 @@ function placeholderAnswer(text: string): ReadableStream<LanguageModelV3StreamPa
 }
 
 /**
- * The model options this provider reads, out of `providerOptions["vibe-agent"]`:
+ * The model options this provider reads, out of `providerOptions["r3dlex-mistral-acp"]`:
  * `thinking` is the model variant OpenCode selected (`Model.VariantID` with
  * `settings: { thinking }`) and `mode` is the approval policy of §4.4, so both
  * are settable per OMO agent through OpenCode's model options. `wakes` is the

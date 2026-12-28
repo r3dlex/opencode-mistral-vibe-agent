@@ -5,7 +5,7 @@
 // thing here that something else could pre-create: a link that redirects the sweep into
 // someone else's tree, another user's world-writable directory on a shared `/tmp`, or a
 // stray file. Nothing is used or swept unless the parent is provably this plugin's own,
-// and a parent that is not falls back to the plain directory 0.1.1 created.
+// and a parent that is not falls back to a plain directory beside it.
 //
 // The sweep is best effort and reports why it left something rather than throwing. The
 // removal helper is not: `rmWithRetry` throws after its last attempt by design, and the
@@ -16,7 +16,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 /** The one parent a discovery scratch directory lives under. */
-export const SCRATCH_PARENT = "opencode-vibe-agent"
+export const SCRATCH_PARENT = "opencode-r3dlex-mistral-acp"
 
 /** How old an abandoned scratch directory is before a sweep may remove it. */
 export const SCRATCH_TTL_MS = 30 * 60 * 1000
@@ -24,14 +24,18 @@ export const SCRATCH_TTL_MS = 30 * 60 * 1000
 /**
  * At most this many abandoned directories are swept in one activation.
  *
- * One budget, not one per directory: 0.1.1's leftovers and the managed parent's are both
- * this plugin's, so an activation that finds a pile of one must not spend the whole host's
- * loop on it and then start on the other.
+ * One budget, not one per directory: the fallback site's and the managed parent's are
+ * both this plugin's, so an activation that finds a pile of one must not spend the whole
+ * host's loop on it and then start on the other.
  */
 export const SWEEP_LIMIT = 200
 
-/** The name 0.1.1 gave a discovery directory, used when the parent is refused. */
-export const LEGACY_SCRATCH = "vibe-agent-discovery-"
+/**
+ * The prefix of a discovery directory created straight in the temp root when the parent is
+ * refused. It is this plugin's own namespace, so the sweep below never touches the upstream
+ * plugin's directories.
+ */
+export const LEGACY_SCRATCH = "r3dlex-mistral-acp-discovery-"
 
 /** How many times one removal is attempted before the failure is reported. */
 const ATTEMPTS = 5
@@ -88,13 +92,13 @@ export interface Scratch {
  * The parent is used only when it is provably this plugin's own: absent (it is then
  * created 0700) or a plain directory, not a link, and on POSIX owned by this user with
  * no group or other write bits. Otherwise nothing in it is read or removed, the note
- * says why, and the directory is a fresh `vibe-agent-discovery-*` beside it — exactly
- * what 0.1.1 created, so an unusable parent never costs a catalogue.
+ * says why, and the directory is a fresh `r3dlex-mistral-acp-discovery-*` beside it, so an
+ * unusable parent never costs a catalogue.
  *
- * 0.1.1's own directories are the other site: they sit in the temp root rather than under
- * the parent, so they are swept first and whatever the verdict is. A host that crashed
- * mid-refresh leaves one behind, and a plugin that only swept what it can use would never
- * reach it.
+ * The fallback site's directories are the other site: they sit in the temp root rather
+ * than under the parent, so they are swept first whatever the verdict is. A host that
+ * crashed mid-refresh leaves one behind, and a plugin that only swept what it can use
+ * would never reach it.
  *
  * `discard` is injectable so a removal that throws can be exercised, exactly as
  * `DiscoverInput.discard` injects the real one.
@@ -107,8 +111,8 @@ export function createScratch(temp = tmpdir(), discard: (path: string) => void =
   const notes: string[] = []
   if (stray !== undefined) notes.push(stray)
   if (!verdict.ok) {
-    // The parent's own note leads, because it explains why this activation is using 0.1.1's
-    // directory at all.
+    // The parent's own note leads, because it explains why this activation is using the
+    // fallback directory at all.
     notes.unshift(verdict.note)
     return { dir: legacy(temp), note: notes.join(" ") }
   }
@@ -123,7 +127,7 @@ export function createScratch(temp = tmpdir(), discard: (path: string) => void =
   }
   if (dir === undefined) {
     notes.push(
-      `vibe-agent: the discovery scratch area could not be used (${message(failure)}), so 0.1.1's own directory is ` +
+      `r3dlex-mistral-acp: the discovery scratch area could not be used (${message(failure)}), so the fallback directory is ` +
         "used instead.",
     )
     return { dir: legacy(temp), note: notes.join(" ") }
@@ -131,7 +135,7 @@ export function createScratch(temp = tmpdir(), discard: (path: string) => void =
   return notes.length === 0 ? { dir } : { dir, note: notes.join(" ") }
 }
 
-/** 0.1.1's directory: created straight in the temp directory, and removed on every exit. */
+/** The fallback directory: created straight in the temp directory, and removed on every exit. */
 function legacy(temp: string): string {
   return mkdtempSync(join(temp, LEGACY_SCRATCH))
 }
@@ -177,7 +181,7 @@ function usable(parent: string): Verdict {
 }
 
 function refuse(parent: string, why: string): Verdict {
-  return { ok: false, note: `vibe-agent: the discovery scratch parent ${parent} is ${why}, so it is neither used nor swept.` }
+  return { ok: false, note: `r3dlex-mistral-acp: the discovery scratch parent ${parent} is ${why}, so it is neither used nor swept.` }
 }
 
 /** One directory this plugin sweeps, and the words a note names it with. */
@@ -197,13 +201,13 @@ interface Budget {
   left: number
 }
 
-/** What a note calls one of 0.1.1's directories. */
-const LEGACY_LEFTOVER = "an abandoned 0.1.1 discovery directory"
+/** What a note calls one of the fallback site's directories. */
+const LEGACY_LEFTOVER = "an abandoned fallback discovery directory"
 
 /** What a note calls one of the managed parent's. */
 const DISCOVERY_LEFTOVER = "an abandoned discovery scratch directory"
 
-/** 0.1.1's site: directories named with its own prefix, straight in the temp root. */
+/** The fallback site: directories named with its own prefix, straight in the temp root. */
 function legacySite(temp: string): SweepSite {
   return {
     root: temp,
@@ -236,7 +240,7 @@ function sweep(site: SweepSite, discard: (path: string) => void, budget: Budget)
   try {
     names = readdirSync(site.root)
   } catch (error) {
-    return `vibe-agent: ${site.site} could not be read (${message(error)}), so nothing was swept.`
+    return `r3dlex-mistral-acp: ${site.site} could not be read (${message(error)}), so nothing was swept.`
   }
   const horizon = Date.now() - SCRATCH_TTL_MS
   let note: string | undefined
@@ -261,7 +265,7 @@ function sweep(site: SweepSite, discard: (path: string) => void, budget: Budget)
       discard(path)
       budget.left -= 1
     } catch (error) {
-      note ??= `vibe-agent: ${site.leftover} could not be removed (${message(error)}), so it is left in place.`
+      note ??= `r3dlex-mistral-acp: ${site.leftover} could not be removed (${message(error)}), so it is left in place.`
     }
   }
   return note

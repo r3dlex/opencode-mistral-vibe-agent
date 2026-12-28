@@ -21,10 +21,10 @@ import {
 } from "../src/skill.ts"
 
 const SKILL: BundledSkill = {
-  id: "vibe-agent-host-tools",
-  name: "vibe-agent-host-tools",
+  id: "r3dlex-mistral-acp-host-tools",
+  name: "r3dlex-mistral-acp-host-tools",
   description: "Use when a Vibe session needs one of OpenCode's own tools",
-  path: "C:/pkg/skills/vibe-agent-host-tools/SKILL.md",
+  path: "C:/pkg/skills/r3dlex-mistral-acp-host-tools/SKILL.md",
   content: "# Host tools\n",
 }
 
@@ -90,8 +90,8 @@ describe("the shipped SKILL.md", () => {
     if ("failure" in loaded) throw new Error(loaded.failure)
     // The id is the directory name, and the name is the frontmatter's: the pairing
     // OpenCode's own scanner makes (`config/plugin/skill-file.ts`).
-    expect(loaded.skill.id).toBe("vibe-agent-host-tools")
-    expect(loaded.skill.name).toBe("vibe-agent-host-tools")
+    expect(loaded.skill.id).toBe("r3dlex-mistral-acp-host-tools")
+    expect(loaded.skill.name).toBe("r3dlex-mistral-acp-host-tools")
     expect(loaded.skill.path).toBe(fileURLToPath(SKILL_URL))
     // The body is what the model loads, so the frontmatter must not survive into it.
     expect(loaded.skill.content.startsWith("---")).toBe(false)

@@ -47,7 +47,7 @@ describe("one notice", () => {
       message: "containment.taskkill kill-on-close is not available",
       at: 1,
     })
-    expect(NOTICE_TITLE).toBe("Vibe Agent")
+    expect(NOTICE_TITLE).toBe("Mistral ACP")
   })
 
   test("its id is the same in every process that raises the same notice", () => {
@@ -123,10 +123,10 @@ describe("the contract between the server and a surface", () => {
     // reads them off the same strings. A rename here is a silent surface, so the names are
     // pinned rather than derived in a test that would agree with any change.
     expect(NOTICES_RPC.id).toBe(PLUGIN_ID)
-    expect(NOTICE_EVENT_TYPE).toBe("rpc.opencode-vibe-agent.notice")
+    expect(NOTICE_EVENT_TYPE).toBe("rpc.opencode-r3dlex-mistral-acp.notice")
     // The footer's figure (§3.6) travels on this one, beside the notices, so one channel carries
     // everything a surface shows and a surface subscribes to one place.
-    expect(COST_EVENT_TYPE).toBe("rpc.opencode-vibe-agent.cost")
+    expect(COST_EVENT_TYPE).toBe("rpc.opencode-r3dlex-mistral-acp.cost")
     expect(Object.keys(NOTICES_RPC.methods)).toEqual(["pending", "cost"])
     expect(Object.keys(NOTICES_RPC.events)).toEqual(["notice", "cost"])
   })
@@ -186,14 +186,14 @@ describe("the channel the server part keeps", () => {
     // the only way a warning raised at startup reaches a window that opened a second later.
     const channel = new NoticeChannel()
     const published: Notice[] = []
-    channel.accept(at("warning", "vibe-agent: the plugin option \"containment\" is ignored", 1))
+    channel.accept(at("warning", "r3dlex-mistral-acp: the plugin option \"containment\" is ignored", 1))
     expect(published).toEqual([])
     channel.attach((entry) => published.push(entry))
-    channel.accept(at("error", "vibe-agent: no runtime was found", 2))
-    expect(published.map((entry) => entry.message)).toEqual(["vibe-agent: no runtime was found"])
+    channel.accept(at("error", "r3dlex-mistral-acp: no runtime was found", 2))
+    expect(published.map((entry) => entry.message)).toEqual(["r3dlex-mistral-acp: no runtime was found"])
     expect(channel.pending().notices.map((entry) => entry.message)).toEqual([
-      "vibe-agent: the plugin option \"containment\" is ignored",
-      "vibe-agent: no runtime was found",
+      "r3dlex-mistral-acp: the plugin option \"containment\" is ignored",
+      "r3dlex-mistral-acp: no runtime was found",
     ])
   })
 
