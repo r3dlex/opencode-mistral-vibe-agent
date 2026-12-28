@@ -6,7 +6,7 @@
 
 **Kind:** behavior
 
-PR #6 published `limit.input` by copying `model.context` or the host default, and its test asserted equality with `limit.context`. PR #9 and PR #11 subsequently recorded that unsupported source in SEAMS and ARCHITECTURE. Correct the implementation on the latest main without rewriting merged history.
+`limit.input` currently publishes `model.context` or the host default, and its test asserts equality with `limit.context`. The same context-copy source appears in SEAMS and ARCHITECTURE. The implementation correction belongs on latest main and must not rewrite merged history.
 
 ## Acceptance criteria
 

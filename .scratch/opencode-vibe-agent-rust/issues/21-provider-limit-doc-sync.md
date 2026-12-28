@@ -2,7 +2,7 @@
 
 **Blocked by:** 22
 
-**Status:** blocked — documentation must not codify the context-copy; ticket 22 owns the code correction first.
+**Status:** blocked
 
 **Kind:** refactor
 

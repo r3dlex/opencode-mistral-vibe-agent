@@ -2,7 +2,7 @@
 
 **Blocked by:** 22
 
-**Status:** blocked — PR #6 published input by copying context; ticket 22 must remove or correctly source the field before resolution.
+**Status:** blocked
 
 **Kind:** behavior
 
