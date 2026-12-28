@@ -459,8 +459,10 @@ OpenCode reads two different numbers from one message, so a turn reports two kin
   (`packages/core/src/session/compaction.ts`). It is the prompt and cache read of the turn's last internal call, taken
   from the two `usage_update` snapshots around that call and accepted only when it reproduces Vibe's own
   `usage_update.used`.
-- If that check fails, the prompt is reported as a lower bound: `used` minus the turn's output. If there is no
-  measurement, a counter reset or the output is unknown, no prompt figure is reported.
+- If that check fails, the prompt is reported as a lower bound: `used` minus the turn's output. A counter that went
+  backwards cannot bracket a call, and the lower bound still stands. No prompt figure is reported when `used` is
+  absent or reset to `0` (no measured call, as at `session/new`, `session/load` or a compaction) or when the turn's
+  output is unknown.
 - `outputTokens` is the turn's accumulated output, measured from a baseline: zero for a new session, the replayed
   counters for a reopened one. Without a baseline or a snapshot, the turn's own `PromptResponse.usage` supplies it.
 - An absent `cachedReadTokens` means zero. Treating it as unknown would leave OpenCode's meter with no input figure.
