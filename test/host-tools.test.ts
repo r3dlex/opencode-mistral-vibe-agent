@@ -633,6 +633,19 @@ describe("the bridge attach", () => {
     await revived.dispose()
   })
 
+  test("an oversized precomputed list stays on the pipe and keeps the session tools", async () => {
+    const huge = { type: "function" as const, name: "huge", description: "x".repeat(20_000), inputSchema: { type: "object" } }
+    const h = harness({ turns: [[{ text: "a" }]] }, { hostTools: [] })
+    await h.ready()
+    await h.drive({ prompt: userPrompt("one"), tools: [huge] })
+    const created = h.entries("recv").find((entry) => entry.method === "session/new")
+    const carriesPrecomputedList = JSON.stringify(created?.mcpServers).includes("R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS")
+    expect(carriesPrecomputedList).toBe(false)
+    await waitFor(() => (h.entries("mcp-tools").length > 0 ? true : undefined))
+    expect(h.entries("mcp-tools")[0]!.tools).toEqual(["huge"])
+    await h.dispose()
+  })
+
   test("a reopen in the same generation misses Vibe's descriptor cache and says hello again", async () => {
     const h = harness(
       {

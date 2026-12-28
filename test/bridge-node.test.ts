@@ -172,6 +172,54 @@ describe("bridge.mjs under node", () => {
     }
   })
 
+  run("a later pipe list cannot replace the spawn's fixed list", async () => {
+    const spawned = [{ name: "subagent", description: "spawn", inputSchema: { type: "object" } }]
+    const replacement = [{ name: "todowrite", description: "replace", inputSchema: { type: "object" } }]
+    const bridge = await spawnBridge({ R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS: JSON.stringify(spawned) })
+    try {
+      await waitFor(() => (bridge.frame("hello") !== undefined ? true : undefined))
+      bridge.answer({ kind: "tools", tools: replacement })
+      bridge.answer({ kind: "tools", tools: "not a list" })
+      await waitFor(() => (bridge.log().stderr.includes("ignoring an unreadable tool list frame") ? true : undefined), 1000)
+      bridge.send({ jsonrpc: "2.0", id: 2, method: "tools/list" })
+      const reply = await waitFor(() => bridge.reply(2), 1000)
+      expect(reply?.error).toBeUndefined()
+      expect(reply?.result?.tools).toEqual(spawned)
+    } finally {
+      await bridge.dispose()
+    }
+  })
+
+  run("an unreadable spawn list falls back to the pipe without becoming empty", async () => {
+    const bridge = await spawnBridge({ R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS: "not json" })
+    try {
+      bridge.send({ jsonrpc: "2.0", id: 2, method: "tools/list" })
+      await waitFor(() => (bridge.frame("hello") !== undefined ? true : undefined))
+      bridge.answer(TOOLS_FRAME)
+      const reply = await waitFor(() => bridge.reply(2), 1000)
+      expect(reply?.error).toBeUndefined()
+      expect(reply?.result?.tools).toEqual(TOOLS_FRAME.tools)
+      expect(bridge.log().stderr).toContain("R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS")
+    } finally {
+      await bridge.dispose()
+    }
+  })
+
+  run("an unreadable pipe list fails explicitly instead of becoming empty", async () => {
+    const bridge = await spawnBridge()
+    try {
+      await waitFor(() => (bridge.frame("hello") !== undefined ? true : undefined))
+      bridge.answer({ kind: "tools", tools: "not a list" })
+      bridge.send({ jsonrpc: "2.0", id: 2, method: "tools/list" })
+      const reply = await waitFor(() => bridge.reply(2), 1000)
+      expect(reply?.result).toBeUndefined()
+      expect(JSON.stringify(reply?.error)).toContain("could not be read")
+      expect(bridge.log().stderr).toContain("could not be read")
+    } finally {
+      await bridge.dispose()
+    }
+  })
+
   run("a tools/list the plugin does not answer fails explicitly, never with an empty list", async () => {
     const bridge = await spawnBridge()
     try {

@@ -68,11 +68,11 @@ const parked = new Map() // string rpcId -> true
 
 // ---- The tools this session advertises ----------------------------------------
 //
-// Sent by the plugin as soon as the pipe connects, because only the plugin knows what
-// OpenCode passed the provider for this session. Vibe asks `tools/list` once per
-// connection and never re-lists (it does not handle `notifications/tools/list_changed`),
-// so this is the whole exposure of one session. A list that never arrives is failed
-// explicitly, never held forever and never answered empty.
+// The plugin supplies this session's list in the declaration environment and, as a
+// fallback, in its pipe hello response. Vibe asks `tools/list` once per connection
+// and never re-lists (it does not handle `notifications/tools/list_changed`), so the
+// first valid list is the whole exposure of one session. A list that never arrives
+// is failed explicitly, never held forever and never answered empty.
 let tools = null
 let listFailed = false
 let listError = ""
