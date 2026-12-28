@@ -10,8 +10,8 @@ The narrowed classifier in the current branch is retained. Structured error code
 
 ## Acceptance criteria
 
-- [ ] Expired, unavailable, missing-key, unrelated-credential and stderr-quotation tests pass, including account refresh during a live turn.
-- [ ] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
+- [ ] Expired, unavailable, missing-key, unrelated-credential and stderr-quotation tests pass, including account refresh during a live turn. Fresh identity/account, attestation, and allowance checks run immediately before every client.prompt: initial, every resend, compact, and mirror. Any shared earlier reading requires an explicit gate-frequency contract decision.
+- [ ] Evidence names the public seam and all-call-site audit, with red/green results for gate refusal, identical payload, complete marker/count/wake/recovery rollback, per-attempt and final-exhaustion behavior, unknown-outcome marker retention, and next-prompt re-authentication. No gate is skipped or suppressed.
 
 ## Evidence
 
@@ -64,3 +64,7 @@ Broader sweep (allowance, client-error, cancel, compaction, connection-closed) â
 
 - The runtime provides no structured auth error code; classification depends on the message text the runtime chooses to send. A runtime that rewords its auth errors without matching the narrowed classifier would not be recognised.
 - Pre-existing lint warnings on the new `isAuthError` (`no-unknown-parameters`) match the existing `rawFailureMessage` pattern; lint exits 0.
+
+### Contract expansion (2026-12-28)
+
+The acceptance contract now covers every client.prompt path and the complete refused-resend rollback, not only account classification and the next prompt. A candidate implementation exists in the isolated ticket worktree with focused and full-suite results, but it is uncommitted and is not merge evidence here. Its initial/mirror gate-sharing interpretation, confirm ordering, and marker transitions require exact-head review against the normative spec. Status remains ready-for-agent and these boxes remain unchecked until a compliant implementation and evidence land through the proper vehicles.
