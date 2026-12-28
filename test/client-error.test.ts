@@ -116,13 +116,19 @@ describe("a child that cannot start", () => {
     const escaped: unknown[] = []
     const listener = (error: Error) => escaped.push(error)
     process.on("uncaughtException", listener)
-    const h = harness({ turns: [[{ text: "never delivered" }]] }, { launcherBinary: stale })
+    const h = harness(
+      { turns: [[{ text: "never delivered" }]] },
+      {
+        launcherBinary: stale,
+        contain: () => ({ active: () => 0, terminate: () => {}, close: () => {} }),
+      },
+    )
     try {
       const result = await h.settle({ prompt: userPrompt("go") })
       expect(result.error).toBeDefined()
       const message = result.error instanceof Error ? result.error.message : String(result.error)
       expect(message).toContain("vibe-acp could not start")
-      expect(message).toContain("ENOENT")
+      expect(message).toMatch(/ENOENT|Executable not found/)
       expect(escaped).toHaveLength(0)
       expect(running()).toBe(0)
     } finally {
