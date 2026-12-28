@@ -266,6 +266,17 @@ describe("the registered model", () => {
     expect(unknown.limit.context).toBe(defaults.limit.context)
   })
 
+  test("the input limit is published alongside the context limit, from the same catalogue figure", () => {
+    const defaults = Model.Info.default(Provider.ID.make(PROVIDER_ID), Model.ID.make("deepseek-v4-1-flash-1017"))
+    const known = modelInfo({ ...catalog, context: 1_048_576 })
+    expect(known.limit.input).toBe(1_048_576)
+    expect(known.limit.input).toBe(known.limit.context)
+
+    const unknown = modelInfo(catalog)
+    expect(unknown.limit.input).toBe(defaults.limit.context)
+    expect(unknown.limit.input).toBe(unknown.limit.context)
+  })
+
   test("the output cap is the one OpenCode's own catalogue states, and the default otherwise", () => {
     // Vibe publishes no output cap (§3.7). The figure models.dev states for the same model
     // is the only one there is, so it is published where it exists, and a model it states
