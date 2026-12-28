@@ -68,7 +68,7 @@ dynamic dispatch that grep cannot follow. Fall back to `rg` and file reads when 
 
 ## Architecture enforcement
 
-Migration freeze is ACTIVE under `docs/adr/0005-migration-freeze.md`. Read `docs/SEAMS.md` before any identity or migration work. Only identity changes, documentation, security fixes and contract-preserving tests may proceed; Rust implementation movement, production sidecars, contract changes, module deletion and native publishing require André to lift the freeze through the spec flow.
+Migration freeze was LIFTED under `docs/adr/0009-migration-freeze-lift.md`. Read `docs/SEAMS.md` before any identity or migration work. Rust implementation movement, production sidecars, contract changes, module deletion and native publishing may proceed only behind the registered seams, with red-before/green-after evidence at the existing public seams and exact-head review; Rust-moved features do not merge until ticket 07's exact-head review.
 
 Before editing, read the why-ADRs under `docs/adr/` and every Archgate ADR under `.archgate/adrs/` whose `files` scope covers your change. Their rules bind agents as well as human contributors. Do not edit, suppress or reclassify a rule to make a change pass; use the spec flow for a genuine decision change.
 

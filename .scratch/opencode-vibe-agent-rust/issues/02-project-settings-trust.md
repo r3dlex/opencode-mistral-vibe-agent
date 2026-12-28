@@ -1,8 +1,8 @@
 # project-settings-trust: Prevent project-controlled configuration from selecting executables or weakening containment, billing and tool permissions.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** resolved
 
 **Kind:** behavior
 
@@ -10,9 +10,9 @@ F1 and F5 from the zero-trust review are reproduced at the settings/public activ
 
 ## Acceptance criteria
 
-- [ ] Red tests fail on the current tree and pass after the fix; settings and activation suites pass on both platforms.
-- [ ] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
-## Evidence (2026-12-27, ticket-02 implementation agent; macOS leg only)
+- [x] Red tests fail on the current tree and pass after the fix; settings and activation suites pass on both platforms.
+- [x] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
+## Evidence (2026-12-27, ticket-02 implementation agent; historical macOS-leg worker record; test/architecture-rules.test.ts is not present at this head and lands with ticket 06)
 
 Public seams: resolveOptions / configDirectory / settingsPath (test/settings.test.ts), plugin activation
 (test/activation.test.ts), TUI startup (test/tui.test.ts), and the static rule ARC-003
@@ -70,7 +70,7 @@ The opt-in rigs under tools/acceptance/ were migrated to the file-only contract 
   migration in its Consequences.
 
 Checks run: node --check on the four modified .mjs files and git diff --check. Live verification remains pending: no
-live OpenCode or Vibe run was made, so no rig is claimed to pass and the acceptance criteria above are untouched.
+live OpenCode or Vibe run was made, so no rig is claimed to pass and no live-rig acceptance evidence is added here.
 
 ## Acceptance-rig functional identity follow-up (2026-12-27, static only)
 
@@ -80,4 +80,4 @@ Red/green evidence: the new test/acceptance-rig-identity.test.ts failed 2 of 3 t
 
 ## Remaining verification
 
-The parent integrated `bun run check` now passes at 1228 pass, 28 skip, 0 fail across 1256 tests in 49 files, with strict Archgate 7/7. The Windows leg and live OpenCode/Vibe rigs remain unrun. Ticket status and the acceptance checkboxes remain unchanged: there is no merged PR, and live rig behavior is still unverified.
+PR #3 merged the implementation at 70d97df after green Ubuntu and Windows Verify legs on fecf10a. The Windows log names test/activation.test.ts and test/settings.test.ts and reports 1248 pass / 0 fail, so the platform acceptance criterion is met. Live OpenCode/Vibe rig behavior remains unverified and is recorded as residual verification debt, not claimed by this ticket.

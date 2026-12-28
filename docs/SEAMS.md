@@ -1,6 +1,6 @@
 # Identity and seam registry
 
-Status: migration freeze ACTIVE. This registry is the pre-implementation contract for the Vibe agent Rustification. Other agent products are collision references only, not implementation targets.
+Status: migration freeze LIFTED by André's explicit directive under docs/adr/0009-migration-freeze-lift.md (exit criterion 5). This registry remains the governing identity and existing-seam contract for the Vibe agent Rustification: implementation movement requires red-before/green-after evidence at these seams and exact-head review. Other agent products are collision references only, not implementation targets.
 
 ## Final identity
 
@@ -32,23 +32,23 @@ The TUI `Vibe ≈ $x` footer meters the Vibe runtime allowance, not the Mistral 
 | ACP stdio | Newline-delimited JSON-RPC 2.0 and the existing initialize/session/config/prompt/identity/account methods | test/fake/agent.ts through test/lib/harness.ts | No method, framing or error-shape change without a golden replay |
 | Stdio MCP bridge | initialize, ping, tools/list, tools/call and cancellation; refusals remain isError results | test/bridge-node.test.ts and host-tools.test.ts | No silently empty tool list or JSON-RPC refusal substitution |
 | Plugin-to-bridge pipe | hello, tools, call, cancel and result frames with per-session HMAC binding; the plugin-owned VIBE_AGENT_BRIDGE_TOKEN env name is produced in src/acp/bridge.ts and consumed opaquely through Vibe's mcpServers spawn in src/bridge.mjs | test/bridge-auth.test.ts, bridge-endpoint.test.ts and host-tools.test.ts | Security hardening must preserve or explicitly version the protocol; renaming the token env to an org-qualified name is deferred to the spec flow at freeze lift |
-| Settings | Final r3dlex-mistral-acp.json path, existing keys, defaults and FILE_ONLY rules — ten file-only keys and the empty-override reading since ticket 02 (docs/adr/0006-project-settings-trust.md) | test/settings.test.ts, test/activation.test.ts, test/tui.test.ts and test/architecture-rules.test.ts (ARC-003) | Ticket 02 must close project/cwd trust bypasses before migration |
+| Settings | Final r3dlex-mistral-acp.json path, existing keys, defaults and FILE_ONLY rules — ten file-only keys and the empty-override reading since ticket 02 (docs/adr/0006-project-settings-trust.md) | test/settings.test.ts, test/activation.test.ts and test/tui.test.ts; dedicated test/architecture-rules.test.ts (ARC-003) lands with ticket 06 | Ticket 02 must close project/cwd trust bypasses before migration |
 | Runtime and containment | Canonical binary resolution, final env scrubbing, Windows Job Objects and POSIX process groups | test/process.test.ts, ownership.test.ts and teardown.test.ts | Containment failure always refuses spawn |
 | Discovery and shared Vibe config | Existing catalog cache, model/level discovery and restore behavior | test/catalog.test.ts | Ticket 05 must prevent stale restore and cross-process overwrites |
 | Logs, notices and temporary endpoints | Existing bounded log/notice shapes and endpoint lifecycle | test/log.test.ts, notices.test.ts, temp-root.test.ts and bridge-sweep.test.ts | Tickets 03 and 08 must close impersonation, buffer and redaction gaps |
 | Release artifacts | Existing package allowlist, pack-once tarball and release-artifact.json digest | scripts/verify-package-contents.mjs, verify-release-artifact.mjs and packed smoke | Native binaries need their own allowlist and digest before shipping |
 | Future Rust sidecar | FROZEN: no production interface exists yet | No implementation evidence exists | Design, authenticate, version and golden-test this seam before any code moves |
 
-## Freeze rules
+## Seam change rules
 
-Allowed now: final ID changes, documentation, security fixes, bug fixes that preserve these contracts, and new red/green tests at the existing seams.
+Allowed now: documentation, security fixes, bug fixes that preserve these contracts, new red/green tests at the existing seams, and implementation movement explicitly permitted by docs/adr/0009-migration-freeze-lift.md under the evidence and review rules below.
 
-Forbidden until the freeze is explicitly lifted in the spec: moving implementation into Rust, deleting or bypassing TS modules, introducing a production sidecar, changing wire/storage/settings formats, or publishing a native artifact.
+Implementation movement into Rust, production sidecars, contract changes, module deletion and native publishing may proceed only behind the contracts registered above, with red-before/green-after evidence at the existing public seams and exact-head review before merge. Rust-moved features do not merge until ticket 07's exact-head review; native artifacts still need their own allowlist and digest.
 
 ## Exit criteria
 
 1. Final IDs and this registry are reviewed, ARC-001 is green, and the isolated OpenCode coexistence observation is recorded.
 2. Every seam above has an owner, current contract, verification command and compatibility policy; any missing evidence is recorded rather than assumed.
 3. Security tickets 02 through 06 and 08 are resolved with red-before/green-after evidence. Ticket 01 identity work and ticket 07 Rust design remain separate from permission to move code.
-4. The full host compatibility suite, typecheck, lint and strict Archgate checks pass on the required macOS and Windows legs.
+4. The full host compatibility suite, typecheck, lint and strict Archgate checks pass on the required macOS and Windows legs. The current hosted matrix is Ubuntu and Windows; Ubuntu is additional evidence, not a substitute for macOS, and the macOS CI leg remains open rather than assumed satisfied.
 5. André explicitly lifts the freeze through the spec flow. An agent, a green compile or a passing focused test cannot lift it locally.

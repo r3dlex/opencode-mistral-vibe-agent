@@ -1,8 +1,8 @@
 # instruction-and-redaction-trust: Align workspace instruction handling and secret redaction with zero-trust inputs.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** resolved
 
 **Kind:** behavior
 
@@ -10,8 +10,8 @@ The workspace-trust status matrix is pinned, including the documented deliberate
 
 ## Acceptance criteria
 
-- [ ] Instruction and redaction tests pass; docs distinguish enforced behavior from residual risk; no credential or message body enters logs or storage.
-- [ ] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
+- [x] Instruction and redaction tests pass; docs distinguish enforced behavior from residual risk; no credential or message body enters logs or storage.
+- [x] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
 
 ## Evidence (ticket 08 work, this branch)
 
@@ -58,8 +58,8 @@ Green-after: test/fake/agent.ts extended to send `mode: "url"` with the required
 - `bun run lint`: no new warnings in modified files (remaining warnings in src/redact.ts are pre-existing: no-control-regex on CONTROL, no-unknown-parameters and no-runtime-typeof on sanitize)
 - The worker run saw test/sessions.test.ts timeouts (3 fail, 3 errors); they did not reproduce in the parent integrated run below.
 - Parent independent focused run across instructions/redaction/elicitation/acceptance identity: 68 pass, 0 fail.
-- Parent integrated `bun run check`: 1228 pass, 28 skip, 0 fail across 1256 tests in 49 files; strict Archgate 7/7. Ticket status and acceptance boxes remain unchanged because there is no merged PR and the freeze-exit Windows/live observations remain open.
+- Parent integrated `bun run check`: 1228 pass, 28 skip, 0 fail across 1256 tests in 49 files; strict Archgate 7/7. PR #3 later merged at 70d97df after green Ubuntu and Windows Verify legs; Status and acceptance boxes are reconciled in this spec PR. Live OpenCode/Vibe rigs remain unrun and are not claimed.
 
-### Why this can be marked resolved
+### Resolution evidence
 
-All three required outcomes are delivered with red-before/green-after evidence at the real public seams. No gate was skipped or suppressed. The migration freeze (docs/adr/0005-migration-freeze.md) remains active — this ticket's resolution does not lift it; only André can do that through the spec flow.
+All three required outcomes are delivered with red-before/green-after evidence at the real public seams. No gate was skipped or suppressed. PR #3 merged the implementation after green Ubuntu and Windows Verify legs; the freeze lift is recorded separately in docs/adr/0009-migration-freeze-lift.md.

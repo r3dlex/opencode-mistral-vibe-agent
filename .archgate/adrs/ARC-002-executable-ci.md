@@ -18,4 +18,4 @@ Workflow bun run references name existing package scripts. Remote actions use fu
 
 ## Compliance and enforcement
 
-Rule scripts-and-pins reads workflow lines and package.json through RuleContext. test/architecture-rules.test.ts covers a valid pinned workflow and a hostile workflow with a mutable action, missing script and floating npm version.
+Rule scripts-and-pins reads workflow lines and package.json through RuleContext. Dedicated valid and hostile workflow fixtures in test/architecture-rules.test.ts land with ticket 06; the strict rule scan passes on the current workflows.

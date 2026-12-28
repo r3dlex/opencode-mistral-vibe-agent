@@ -1,8 +1,8 @@
 # structured-auth-recovery: Classify authentication and stale-turn recovery from structured evidence rather than child-controlled text.
 
-**Blocked by:** spec/opencode-vibe-agent-rust
+**Blocked by:** none
 
-**Status:** blocked
+**Status:** ready-for-agent
 
 **Kind:** behavior
 

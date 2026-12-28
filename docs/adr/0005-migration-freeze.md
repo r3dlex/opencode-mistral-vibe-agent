@@ -1,5 +1,5 @@
 ---
-Status: accepted
+Status: superseded by docs/adr/0009-migration-freeze-lift.md
 ---
 
 # Freeze implementation movement until identity, seams and security are proven
@@ -10,7 +10,7 @@ The Rust migration crosses host loading, ACP, MCP, local pipe, storage, settings
 
 ## Decision
 
-Migration freeze is active. docs/SEAMS.md is the canonical identity and existing-seam registry. Only identity work, documentation, security fixes and contract-preserving tests may proceed. Rust implementation movement, production sidecars, contract changes, module deletion and native publishing are forbidden until the registry's exit criteria are met and André lifts the freeze through the spec flow.
+Migration freeze was active until docs/adr/0009-migration-freeze-lift.md lifted it. docs/SEAMS.md was the canonical identity and existing-seam registry. Only identity work, documentation, security fixes and contract-preserving tests were permitted before the lift. Rust implementation movement, production sidecars, contract changes, module deletion and native publishing were forbidden until the registry's exit criteria were met and André lifted the freeze through the spec flow.
 
 ## Considered options
 

@@ -16,7 +16,7 @@ A discovery refresh spawns a runtime of its own (src/plugin.ts:903) on top of th
 
 ## Work log (2026-12-27)
 
-Analysis only: no source or test file changed and nothing committed. Status set to blocked — the ticket as written cannot be implemented under the active freeze (docs/adr/0005-migration-freeze.md) because every placement of the requested memo either breaks a contract pinned by an existing public test or changes the refresh semantics ARCHITECTURE §3.7 documents. The acceptance criteria above are unchanged; the conflict with them is the finding.
+Analysis only: no source or test file changed and nothing committed. Status remains blocked — every placement of the requested memo either breaks a contract pinned by an existing public test or changes the refresh semantics ARCHITECTURE §3.7 documents. docs/adr/0009-migration-freeze-lift.md lifted the freeze but did not resolve those contract conflicts; a spec-flow decision among the options below is still required. The acceptance criteria above are unchanged; the conflicts are the finding.
 
 ### The premise misreads the gate at src/plugin.ts:842
 
@@ -49,6 +49,6 @@ The acceptance criterion preserves re-reads "after the TTL or an invalidation". 
 
 ### Decision options (spec flow)
 
-1. Amend the documented refresh contract — docs/ARCHITECTURE.md §3.7 "Refreshing" (:510-526), docs/USAGE.md:118, and the src/plugin.ts:124-131 and :847-850 comments — to define within-TTL suppression for the command, the missing-model repair and the tick, re-specifying the command's answer and the repair's guarantee. That is a contract change, forbidden while the freeze is active (docs/adr/0005-migration-freeze.md:13; docs/SEAMS.md:44-46); it needs André to lift the freeze through the spec flow.
+1. Amend the documented refresh contract — docs/ARCHITECTURE.md §3.7 "Refreshing" (:510-526), docs/USAGE.md:118, and the src/plugin.ts:124-131 and :847-850 comments — to define within-TTL suppression for the command, the missing-model repair and the tick, re-specifying the command's answer and the repair's guarantee. That is a contract change requiring a spec-flow decision under docs/adr/0009-migration-freeze-lift.md and docs/SEAMS.md:44-46; the lift permits the decision but does not choose among these options.
 2. Wire the command and the missing-model event as memo invalidations and re-scope the ticket to what remains — nothing, since activation is already gated and the tick fires at expiry — and record the ticket as a no-op.
 3. Re-scope the optimization to a layer whose re-read semantics are not documented contract. No such layer exists for the discovery result: src/plugin.ts:728 is its sole `discover` call site in src/.

@@ -12,11 +12,11 @@ src/log.ts:250 `#writeLine` runs `appendFileSync` (after a `size` rotation check
 
 - [x] The red regression test at the existing log seam, named here: `test("a burst of log lines does not stall the shared event loop")` in test/log.test.ts — red before the change (the synchronous append blocks the event loop past the timer bound under a write burst), green after.
 - [x] All existing test/log.test.ts cases still pass unchanged: exact line format and stderr-first behavior, the 1 MiB rotation pair (at most 2 MiB), "two processes appending at the same time lose no line", rotation-refused and unwritable-file behavior.
-- [x] Contract-preserving under the migration freeze (docs/SEAMS.md): no wire, storage or settings format change; `bun run typecheck`, `bun run test` and `bun run lint` pass.
+- [x] Contract-preserving at implementation (docs/SEAMS.md): no wire, storage or settings format change; `bun run typecheck`, `bun run test` and `bun run lint` pass.
 
 ## Work log
 
-Implemented as a contract-preserving bugfix under the active freeze: no wire, storage or settings format change, no sidecar, no module deletion. The line format, file names, 1 MiB rotation over `.log.1`, 2 MiB ceiling, `log.rotation_blocked` once per process, `log.disabled` on other write failures, stderr-first order and notice dedupe are unchanged. Status resolved; all three acceptance boxes checked. Everything is uncommitted in the working tree, pending parent integration and exact-head review.
+Implemented as a contract-preserving bugfix before the freeze lift: no wire, storage or settings format change, no sidecar, no module deletion. The line format, file names, 1 MiB rotation over `.log.1`, 2 MiB ceiling, `log.rotation_blocked` once per process, `log.disabled` on other write failures, stderr-first order and notice dedupe are unchanged. Status resolved; all three acceptance boxes checked. Landed in PR #3 (fecf10a), merged at 70d97df after green Ubuntu and Windows Verify legs.
 
 ### What changed
 

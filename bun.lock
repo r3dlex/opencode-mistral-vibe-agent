@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "opencode-vibe-agent",
+      "name": "opencode-r3dlex-mistral-acp",
       "dependencies": {
         "@agentclientprotocol/sdk": "^2.12.0",
         "@opencode/client": "2.6.0",

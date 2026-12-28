@@ -29,6 +29,6 @@ Rule `local-pipe-hardening` checks `src/acp/bridge.ts` and `src/bridge.mjs` for:
 with mode `0o700` for the endpoint directory, (3) `chmodSync` with `0o600` on the
 socket after listen, (4) `MAX_FRAME_BYTES` exported from bridge.ts and defined in
 bridge.mjs, and (5) a buffer-bound check that destroys the socket on overflow in both
-files. test/architecture-rules.test.ts supplies valid and non-conforming fixtures.
+files. Dedicated valid and non-conforming fixtures in test/architecture-rules.test.ts land with ticket 06.
 Runtime evidence (actual directory/socket modes, oversized-frame refusal) stays with the
 bridge auth/endpoint suites, because a static rule cannot prove what the OS enforces.
