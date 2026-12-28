@@ -57,7 +57,7 @@ Use redacted logs from both Macs where accessible. Record inspected evidence sep
 
 ## Ticket 14 tools-list contract follow-up
 
-Ticket 14's protected contract follow-up is tracked by `spec/opencode-vibe-agent-rust--tools-list-contract` (this spec PR), following the ticket-15 precedent for tracking documentation follow-ups at or before merge. PR #30 carries the runtime implementation at exact head `97f96aeeb39dc637ae7680a6d387f3f774c22db6`. The follow-up vehicle carries `docs/adr/0011-precomputed-host-tool-list.md` and the corresponding `docs/SEAMS.md` update. ADR 0011 is used because PR #29 merged `docs/adr/0010-rust-core-redaction-loading.md` into `origin/main` at `d8b24df`; `origin/main` now includes `0010` and ends at `0010`. This spec PR changes no runtime source, tests, gates, or ticket Status lines. Exact-head review remains required before merge.
+Ticket 14's protected contract follow-up is tracked by `spec/opencode-vibe-agent-rust--tools-list-contract` (this spec PR), following the ticket-15 precedent for tracking documentation follow-ups at or before merge. PR #30 carries the runtime implementation at exact head `3072e9bd3287a44a1cc88e08e0e2f5065ffc1afa`. The follow-up vehicle carries `docs/adr/0011-precomputed-host-tool-list.md` and the corresponding `docs/SEAMS.md` update. ADR 0011 is used because PR #29 merged `docs/adr/0010-rust-core-redaction-loading.md` into `origin/main` at `d8b24df`; `origin/main` now includes `0010` and ends at `0010`. This spec PR changes no runtime source, tests, gates, or ticket Status lines. Exact-head review remains required before merge.
 
 ## 2026-12-27 — Auto-compaction threshold race: root cause, applied fix and the 09-17 ticket wave
 
