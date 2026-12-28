@@ -75,18 +75,47 @@ const parked = new Map() // string rpcId -> true
 // explicitly, never held forever and never answered empty.
 let tools = null
 let listFailed = false
+let listError = ""
 const heldLists = []
 let holdTimer
 const HOLD_MS = 2000
 
-const answerList = (id) => {
-  write({ jsonrpc: "2.0", id, result: { tools: tools ?? [] } })
+const asToolList = (value) => {
+  if (!Array.isArray(value)) return null
+  for (const entry of value) {
+    if (!entry || Array.isArray(entry)) return null
+    const name = entry.name
+    if (!name || String(name) !== name) return null
+  }
+  return value
 }
 
-const releaseLists = () => {
+const spawnedList = () => {
+  const raw = process.env.R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS
+  if (raw === undefined) return null
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    parsed = undefined
+  }
+  const list = asToolList(parsed)
+  if (list === null) {
+    process.stderr.write("bridge: the R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS value in the spawn environment could not be read as a tool list; waiting for the plugin's own\n")
+  }
+  return list
+}
+
+tools = spawnedList()
+
+const answerList = (id, list) => {
+  write({ jsonrpc: "2.0", id, result: { tools: list } })
+}
+
+const releaseLists = (list) => {
   clearTimeout(holdTimer)
   holdTimer = undefined
-  for (const id of heldLists.splice(0)) answerList(id)
+  for (const id of heldLists.splice(0)) answerList(id, list)
 }
 
 const failLists = (message) => {
@@ -95,14 +124,18 @@ const failLists = (message) => {
   for (const id of heldLists.splice(0)) write({ jsonrpc: "2.0", id, error: { code: -32000, message } })
 }
 
+const failList = (message) => {
+  listFailed = true
+  listError = message
+  process.stderr.write(`bridge: ${message}\n`)
+  failLists(message)
+}
+
 // An expired hold costs this Vibe session every tool, and Vibe never re-lists: the error
 // answer and one stderr line — which the host captures — are the trace the loss leaves.
 const expireLists = () => {
   if (heldLists.length === 0) return
-  listFailed = true
-  const message = `r3dlex-mistral-acp: the plugin sent no tool list within ${HOLD_MS} ms, so this session's bridged tools are unavailable`
-  process.stderr.write(`bridge: ${message}\n`)
-  failLists(message)
+  failList(`r3dlex-mistral-acp: the plugin sent no tool list within ${HOLD_MS} ms, so this session's bridged tools are unavailable`)
 }
 
 const sendToPlugin = (frame) => {
@@ -154,9 +187,20 @@ if (SOCKET) {
         continue
       }
       if (frame?.kind === "tools") {
-        tools = Array.isArray(frame.tools) ? frame.tools : []
+        const list = asToolList(frame.tools)
+        if (list === null) {
+          if (tools === null && !listFailed) {
+            failList("r3dlex-mistral-acp: the plugin sent a tool list that could not be read, so this session's bridged tools are unavailable")
+          } else {
+            process.stderr.write("bridge: ignoring an unreadable tool list frame from the plugin\n")
+          }
+          continue
+        }
+        if (tools !== null) continue
+        tools = list
         listFailed = false
-        releaseLists()
+        listError = ""
+        releaseLists(list)
         continue
       }
       if (frame?.kind === "result" && frame.rpcId !== undefined) answerPark(String(frame.rpcId), frame)
@@ -225,7 +269,8 @@ async function handle(message) {
     case "tools/list":
       // The plugin's list is the answer. Until it arrives, the request is held for a
       // short grace and then failed explicitly — Vibe never gets a list it did not ask for, and never an empty one that would silently cost the session its tools.
-      if (tools !== null) return answerList(id)
+      if (tools !== null) return answerList(id, tools)
+      if (listFailed) return write({ jsonrpc: "2.0", id, error: { code: -32000, message: listError } })
       heldLists.push(id)
       if (holdTimer === undefined) holdTimer = setTimeout(expireLists, HOLD_MS)
       return

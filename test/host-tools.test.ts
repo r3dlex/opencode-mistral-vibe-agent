@@ -600,6 +600,14 @@ describe("the bridge attach", () => {
     expect(token).toMatch(/^[0-9a-f]{64}$/)
     expect(args.some((arg) => arg.startsWith("--token="))).toBe(false)
     expect(args.join(" ")).not.toContain(token!)
+    const carried = servers![0]!.env?.find((variable) => variable.name === "R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS")?.value
+    expect(carried).toBeDefined()
+    if (carried === undefined) throw new Error("missing precomputed tool list")
+    const precomputed = JSON.parse(carried)
+    expect(precomputed).toHaveLength(1)
+    expect(precomputed[0].name).toBe("subagent")
+    expect(precomputed[0].inputSchema).toEqual(PASSED_TOOLS[0]!.inputSchema)
+    expect(args.join(" ")).not.toContain("subagent")
     // Vibe spawned it and was offered exactly the allowlisted tool, real name.
     await waitFor(() => (h.entries("mcp-tools").length > 0 ? true : undefined))
     expect(h.entries("mcp-spawn")).toHaveLength(1)

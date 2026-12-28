@@ -843,11 +843,14 @@ The mode belongs to the child, because its environment is fixed at spawn. The sp
   socket or exits on stdin overflow — and the close fails exactly the parks that transport carried.
 - Every declaration has a new nonce in its arguments. Vibe caches discovered tools by command and arguments, and a cache
   hit would answer without starting the bridge.
-- A `tools/list` the plugin does not answer within the hold (2 s) is answered with a JSON-RPC error naming
-  the wait, never an empty list: Vibe never re-lists, so an empty answer would cost the session its tools with no
-  visible failure. The same error answers a list still held when the plugin connection closes. A `tools/call`
-  that arrives while no list has arrived is refused as an `isError` result, because the session advertised
-  nothing.
+- The session's precomputed list travels in the declaration's `R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS` environment
+  entry; a valid list is answered immediately and the first valid list is fixed for that Vibe session. If the entry
+  is absent, unreadable or too large for the spawn environment, the pipe's `tools` frame remains the fallback. A
+  list that is still absent after the hold (2 s) is answered with a JSON-RPC error naming the wait, never an empty
+  list: Vibe never re-lists, so an empty answer would cost the session its tools with no visible failure. A computed
+  empty list is an explicit answer; a missing list is never converted into one. The same error answers a list still
+  held when the plugin connection closes. A `tools/call` that arrives while no list has arrived is refused as an
+  `isError` result, because the session advertised nothing.
 - A crashed host leaves its unix endpoint behind. Each activation removes those older than 30 minutes that belong to
   this user and answer no connection, up to 200.
 
