@@ -495,10 +495,14 @@ reported, because OpenCode has one `tokens` object per message.
   stays. A setting that names an unknown model or level is reported once, and the strongest level is used. An explicitly
   chosen variant wins over all of these.
 - The context window is `max_context_length` in Vibe's `model_catalog_cache.json`, because ACP publishes none. Model
-  info publishes `limit.context` and the optional `limit.input` from the same `max_context_length` figure, plus
-  `limit.output` from OpenCode's models.dev data for `mistral`, leaving OpenCode's min(input, context) window
-  unchanged. Both match the exact id first, then an alias that names one model. Anything missing, malformed or
-  ambiguous leaves OpenCode's default.
+  info publishes `limit.context` from that figure and `limit.output` from OpenCode's models.dev data for `mistral`.
+  It does not publish `limit.input` from `max_context_length` or the host default: neither is an independent input
+  measurement. The fail-closed contract permits `limit.input` only when the models.dev mirror explicitly states a
+  usable positive integer for the exact model id or a single unambiguous claim alias; conflict, unusable,
+  alias-ambiguous, or absent data omits the field. The current implementation omits it rather than copying context,
+  inferring `context - output`, or substituting the host default, leaving OpenCode's min(input, context) window
+  unchanged. Context and output still match the exact id first, then an alias that names one model. Anything missing,
+  malformed or ambiguous leaves OpenCode's default.
 
 #### Discovery
 
