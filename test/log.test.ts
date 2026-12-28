@@ -456,14 +456,25 @@ describe("the buffered flush", () => {
     }
     await new Promise((resolve) => setTimeout(resolve, bound))
     expect(firedAt - start).toBeLessThan(bound)
-    const deadline = Date.now() + 15_000
+    const deadline = Date.now() + 25_000
+    let previous = ""
+    let live: string[] = []
     while (Date.now() < deadline) {
       const path = join(directory, LOG_FILE)
-      const count = existsSync(path) ? linesOf(path).length : 0
-      if (count > 0 && (linesOf(path)[count - 1] ?? "").endsWith("burst-49999")) break
+      const snapshot = existsSync(path) ? linesOf(path).join("\n") : ""
+      if (snapshot.endsWith("burst-49999") && snapshot === previous) {
+        live = snapshot.split("\n")
+        break
+      }
+      previous = snapshot
       await new Promise((resolve) => setTimeout(resolve, 25))
     }
-    const live = linesOf(join(directory, LOG_FILE))
+    if (live.length === 0) {
+      const seen = existsSync(join(directory, LOG_FILE)) ? linesOf(join(directory, LOG_FILE)) : []
+      throw new Error(
+        `buffered drain incomplete: live file holds ${seen.length} lines ending at ${(seen[seen.length - 1] ?? "").slice(-40)}, no stable snapshot ending at burst-49999 within the safety bound`,
+      )
+    }
     expect(live.length).toBeGreaterThan(0)
     const first = 50_000 - live.length
     const suffix = live.map((line) => line.slice(line.lastIndexOf("burst-"))).join("\n")

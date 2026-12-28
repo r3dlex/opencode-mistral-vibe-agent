@@ -31,7 +31,7 @@ import type { FormBridge, FormSource } from "../../src/acp/forms.ts"
 import { toolSpecs } from "../../src/model/language-model.ts"
 import { make as converter, type TurnEvent } from "../../src/model/convert.ts"
 import { toolModeEnv, type SessionKind, type ToolMode } from "../../src/config.ts"
-import type { SpawnSeam } from "../../src/runtime/process.ts"
+import { settles, stopAll, type SpawnSeam } from "../../src/runtime/process.ts"
 import type { NoticeLevel } from "../../src/notices.ts"
 import type { NoticeOptions } from "../../src/notify.ts"
 
@@ -149,6 +149,11 @@ export function asking(seen: Assertion[] = []): Assert {
 export const denying: Assert = () => Effect.fail(new Error("denied by a rule"))
 export const rejecting: Assert = () => Effect.die(new Error("the user rejected the request"))
 
+interface Abandoned {
+  readonly dispose: () => Promise<void>
+  readonly release: () => void
+}
+
 /**
  * The harnesses this file created and that nobody has disposed yet.
  *
@@ -163,19 +168,27 @@ export const rejecting: Assert = () => Effect.die(new Error("the user rejected t
  * and it runs after the case has finished, so a case that asserts `running()` still sees the
  * children it created.
  */
-const undisposed = new Set<() => Promise<void>>()
+const undisposed = new Set<Abandoned>()
+
+const ABANDONED_DISPOSE_BOUND_MS = 10_000
 
 /**
  * Ends what a failed case left running. Registered as a preload hook rather than from this
  * module, because Bun attaches a hook to the file that first imports the module that
  * registers it, and the files that need this are all twenty-odd of them.
  */
-export async function disposeAbandoned(): Promise<void> {
+export async function disposeAbandoned(boundMs = ABANDONED_DISPOSE_BOUND_MS): Promise<void> {
   const pending = [...undisposed]
   undisposed.clear()
   // Settled either way: the failure that left these behind is the one worth reading, and a
   // teardown that cannot be confirmed is already reported by the case's own assertions.
-  await Promise.allSettled(pending.map((dispose) => dispose()))
+  await Promise.all(
+    pending.map(async (abandoned) => {
+      if (await settles(abandoned.dispose(), boundMs)) return
+      abandoned.release()
+      await stopAll()
+    }),
+  )
 }
 
 export interface HarnessOptions {
@@ -439,12 +452,15 @@ export function harness(script: unknown, options: HarnessOptions = {}): Harness 
   // unref'd timers so a process exit is never delayed, and a test that outlives
   // every other handle would never see those polls advance: this is the handle.
   const host = setInterval(() => {}, 1_000)
-  const dispose = async () => {
-    await sessions.dispose()
-    clearInterval(host)
+  const abandoned: Abandoned = {
+    dispose: async () => {
+      await sessions.dispose()
+      clearInterval(host)
+    },
+    release: () => clearInterval(host),
   }
   // Held until the case disposes it, so a case that never gets that far is still ended.
-  undisposed.add(dispose)
+  undisposed.add(abandoned)
 
   return {
     dir,
@@ -474,10 +490,10 @@ export function harness(script: unknown, options: HarnessOptions = {}): Harness 
       return { parts, done }
     },
     dispose: async () => {
-      await dispose()
+      await abandoned.dispose()
       // Only a teardown that finished releases it: one that threw leaves the entry for the
       // net to retry, which is the same answer a case that never reached this would get.
-      undisposed.delete(dispose)
+      undisposed.delete(abandoned)
     },
   }
 }
@@ -593,11 +609,17 @@ export const HELD_SECOND_TURN = {
 
 /** Waits for a condition the fake's file log can prove, or fails the test. */
 export async function waitFor<T>(probe: () => T | undefined, timeoutMs = 10_000): Promise<T> {
+  const site = new Error()
+  Error.captureStackTrace(site, waitFor)
   const start = Date.now()
   for (;;) {
     const value = probe()
     if (value !== undefined) return value
-    if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out")
+    if (Date.now() - start > timeoutMs) {
+      const error = new Error("waitFor timed out")
+      if (site.stack !== undefined) error.stack = site.stack.replace(/^Error/, "Error: waitFor timed out")
+      throw error
+    }
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
 }
