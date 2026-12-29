@@ -96,7 +96,7 @@ configuration with a stated reason. Do not downgrade a rule, add a baseline entr
 through.
 
 CI runs `architecture:check`, `lint`, `dup` and `knip` on Ubuntu before `verify`. Ubuntu runs `verify` on every change
-that reaches the gate. Windows runs `verify` on pushes to `main`, on the nightly schedule, on manual dispatch, and on
+that reaches the gate. Windows runs `verify` on pushes to `main`, on manual dispatch, and on
 every pull request that is not documentation only; every pull request still reports `Verify (windows-latest)`. The
 source checks share the docs-only condition; if one fails the others still report and the job fails overall.
 Platform-specific tests skip off their own platform; a skip is not a failure to chase. Live evidence

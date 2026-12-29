@@ -38,7 +38,7 @@ bun run check       # lint, dup, knip, then typecheck and test - the whole gate
 
 Run `bun run check` before you push. CI runs `bun run lint`, `bun run dup` and `bun run knip` on Ubuntu, then
 `bun run verify` (`typecheck` then `test`) on Ubuntu for every change that reaches the gate. Windows runs the same
-`verify` on pushes to `main`, on the nightly schedule, on manual dispatch, and on every pull request that is not
+`verify` on pushes to `main`, on manual dispatch, and on every pull request that is not
 documentation only (`.github/workflows/ci.yml`). The three checks before `verify` share the docs-only condition; if one
 fails the other two still report and the job fails overall.
 
@@ -144,7 +144,7 @@ Two rules carry most of the design and are not negotiable by refactoring:
 - Comments explain what the code does and why the constraint exists. They do not narrate the change or the review.
 - Keep the provider's surface small. There is no second permission engine, no agent harness, no dormant flags.
 - Windows is a first-class platform here, not an afterthought: test changes to process handling on both platforms if
-  you can. CI runs the Windows suite on `main`, nightly, dispatch, and every pull request that is not documentation
+  you can. CI runs the Windows suite on `main`, dispatch, and every pull request that is not documentation
   only, so a process-handling change on a pull request is still checked on Windows.
 - Branches are human-facing (`docs/…`, `feat/…`, `fix/…`), commits are conventional and one concern each.
 - A change users can notice gets a `CHANGELOG.md` entry under `[Unreleased]`. Start with what they will see and link the
