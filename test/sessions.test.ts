@@ -23,6 +23,7 @@ import {
   HELD_SECOND_TURN,
   MemoryStorage,
   TWO_MODELS,
+  abortOnNote,
   alive,
   asking,
   conversation,
@@ -39,6 +40,7 @@ import {
   userPrompt,
   waitFor,
   type Harness,
+  type HarnessOptions,
   type LogEntry,
 } from "./lib/harness.ts"
 import type { LanguageModelV3Prompt, LanguageModelV3StreamPart, LanguageModelV3Usage } from "@ai-sdk/provider"
@@ -367,24 +369,186 @@ describe("delivery accounting", () => {
     await waitFor(() => (steered() === 1 ? true : undefined), 3_000)
   }
 
+  function enqueueWake(h: Harness): void {
+    h.sessions.inboxEvent("session.inbox.enqueued", {
+      sessionID: "session-1",
+      inboxID: "msg_w",
+      item: { type: "synthetic", payload: { metadata: { source: "subagent", childID: "ses_child" } } },
+    })
+    expect(h.sessions.wakeIdsFor("session-1", ["msg_w"])).toEqual(["msg_w"])
+  }
+
+  function expectPendingWake(h: Harness, storage: MemoryStorage): void {
+    const row = storage.values.get(STORAGE_SESSION + "session-1")
+    expect(row).toMatchObject({ seen: { count: 1 }, messages: 1, pending: ["msg_w"] })
+    expect(row).not.toHaveProperty("wakes")
+    expect(row).not.toHaveProperty("inflight")
+    expect(h.sessions.wakeIdsFor("session-1", ["msg_w"])).toEqual(["msg_w"])
+  }
+
+  async function expectWakeRetried(h: Harness, storage: MemoryStorage): Promise<void> {
+    expectPendingWake(h, storage)
+    const next = await h.settle({ prompt: conversation("one", "two", "three"), wakes: ["msg_w"] })
+    expect(next.error).toBeUndefined()
+    expect(h.prompts().at(-1)).toContain("three")
+    expect(storage.values.get(STORAGE_SESSION + "session-1")).toMatchObject({ wakes: ["msg_w"] })
+    expect(storage.values.get(STORAGE_SESSION + "session-1")).not.toHaveProperty("pending")
+  }
+
+  async function expectRefusedPromptRedelivered(h: Harness, storage: MemoryStorage): Promise<void> {
+    const row = storage.values.get(STORAGE_SESSION + "session-1")
+    expect(row).toMatchObject({ seen: { count: 1 }, messages: 1 })
+    expect(row).not.toHaveProperty("inflight")
+    const revived = harness({ turns: [[{ text: "c" }]] }, { storage })
+    const resumed = await revived.settle({ prompt: conversation("one", "two", "three") })
+    expect(resumed.error).toBeUndefined()
+    expect(text(resumed.parts)).toBe("c")
+    expect(revived.prompts().at(-1)).toContain("two")
+    expect(revived.prompts().at(-1)).toContain("three")
+    await revived.dispose()
+  }
+
   // The shape a live re-check reproduced twice: the child is killed after Vibe journalled
   // the prompt, `session/load` reopens the session, and Vibe still reports the crash's own
   // turn as running. `session/cancel` is a notification, so the teardown it starts
   // finishes a moment later — the window the resent prompt has to outlast.
-  async function afterCrash(staleTurn: {
-    readonly refusals: number | "always"
-    readonly teardown?: typeof TEARDOWN
-  }) {
+  async function afterCrash(
+    staleTurn: {
+      readonly refusals: number | "always"
+      readonly teardown?: typeof TEARDOWN
+      readonly teardownOnAccountRead?: number
+    },
+    script: {
+      readonly failAccountReads?: ReadonlyArray<{
+        readonly read: number
+        readonly message: string
+        readonly code?: number
+        readonly gate?: string
+      }>
+      readonly holdAccountReads?: ReadonlyArray<{ readonly read: number; readonly gate: string }>
+    } = {},
+    options: HarnessOptions = {},
+  ) {
     const storage = new MemoryStorage()
     const h = harness(
-      { staleTurn, turns: [[{ text: "a" }, { exit: 1 }], [{ text: "b" }]] },
-      { storage },
+      { staleTurn, ...script, turns: [[{ text: "a" }, { exit: 1 }], [{ text: "b" }]] },
+      { ...options, storage },
     )
     const first = await h.settle({ prompt: userPrompt("one") })
     expect(first.error).toBeDefined()
     await waitFor(() => (h.events.some((event) => event.event === "child.exited") ? true : undefined))
     return { h, storage }
   }
+
+  test("a credential refusal before a resend is not retried as a stale turn", async () => {
+    const { h, storage } = await afterCrash(
+      { refusals: 1 },
+      { failAccountReads: [{ read: 2, message: "account expired before resend" }] },
+      { hostTools: [] },
+    )
+    enqueueWake(h)
+
+    const second = await h.settle({ prompt: conversation("one", "two"), wakes: ["msg_w"] })
+
+    expect(h.prompts()).toHaveLength(2)
+    expect(String(second.error)).toMatch(/credential check failed/)
+    expect(h.entries("stale-refused")).toHaveLength(1)
+    await expectWakeRetried(h, storage)
+    await h.dispose()
+  })
+
+  test("a resend refusal joins the abandoned acknowledgement before taking back the marker", async () => {
+    let releaseAck: (() => void) | undefined
+    const { h, storage } = await afterCrash(
+      { refusals: 1, teardown: TEARDOWN, teardownOnAccountRead: 2 },
+      { failAccountReads: [{ read: 2, message: "account expired during the resend gate", gate: "resend-error" }] },
+      {
+        hostTools: [],
+        notify: (_level, message) => {
+          if (message.includes("credential check failed") && releaseAck !== undefined) setTimeout(releaseAck, 0)
+        },
+      },
+    )
+    let writes = 0
+    let acknowledgementStarted = 0
+    storage.holdSet = () => {
+      writes += 1
+      if (writes !== 2) return Promise.resolve()
+      acknowledgementStarted += 1
+      return new Promise<void>((resolve) => {
+        releaseAck = resolve
+      })
+    }
+    const second = h.settle({ prompt: conversation("one", "two") })
+    await waitFor(() => (acknowledgementStarted === 1 ? true : undefined))
+    h.open("resend-error")
+    const refused = await second
+    storage.holdSet = undefined
+
+    expect(String(refused.error)).toMatch(/credential check failed/)
+    expect(acknowledgementStarted).toBe(1)
+    expect(writes).toBe(3)
+    expect(h.entries("stale-teardown")).toHaveLength(2)
+    expect(h.prompts()).toHaveLength(2)
+    await expectRefusedPromptRedelivered(h, storage)
+    await h.dispose()
+  })
+
+  test("an abort after a successful resend gate sends no prompt", async () => {
+    const { h, storage } = await afterCrash(
+      { refusals: 1 },
+      { holdAccountReads: [{ read: 3, gate: "resend-abort" }] },
+      { hostTools: [] },
+    )
+    const controller = new AbortController()
+    const stopped = h.driveLive({ prompt: conversation("one", "two"), signal: controller.signal })
+    await waitFor(() => h.entries("account-held").find((entry) => entry.read === 3))
+    controller.abort()
+    h.open("resend-abort")
+    await stopped.done
+
+    expect(h.entries("stale-refused")).toHaveLength(2)
+    expect(h.prompts()).toHaveLength(3)
+    await expectRefusedPromptRedelivered(h, storage)
+    await h.dispose()
+  })
+
+  test("an abort at a successful initial gate sends no prompt", async () => {
+    const abort = abortOnNote("allowance.checked", 4)
+    const h = harness(
+      { turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]] },
+      { onNote: abort.onNote },
+    )
+    await h.drive({ prompt: userPrompt("one") })
+    abort.arm()
+    const stopped = h.driveLive({ prompt: conversation("one", "two"), signal: abort.controller.signal })
+    await stopped.done
+
+    expect(abort.count()).toBe(4)
+    expect(h.prompts()).toHaveLength(1)
+    await expectRefusedPromptRedelivered(h, h.storage)
+    await h.dispose()
+  })
+
+  test("a credential refusal before an initial prompt restores counts and pending wakes", async () => {
+    const storage = new MemoryStorage()
+    const h = harness(
+      {
+        failAccountReads: [{ read: 4, message: "account expired before initial dispatch" }],
+        turns: [[{ text: "a" }], [{ text: "b" }]],
+      },
+      { storage, hostTools: [] },
+    )
+    await driveTurn(h.sessions, { prompt: userPrompt("one") })
+    enqueueWake(h)
+
+    const refused = await h.settle({ prompt: conversation("one", "two"), wakes: ["msg_w"] })
+
+    expect(String(refused.error)).toMatch(/credential check failed/)
+    expect(h.prompts()).toHaveLength(1)
+    await expectWakeRetried(h, storage)
+    await h.dispose()
+  })
 
   test("a stale turn's teardown is waited out before the identical prompt is taken", async () => {
     const { h, storage } = await afterCrash({ refusals: 2 })
@@ -555,12 +719,7 @@ describe("delivery accounting", () => {
     expect(first.error).toBeDefined()
     await waitFor(() => (h.events.some((event) => event.event === "child.exited") ? true : undefined))
     // A background result the host enqueued; no request has carried it yet.
-    h.sessions.inboxEvent("session.inbox.enqueued", {
-      sessionID: "session-1",
-      inboxID: "msg_w",
-      item: { type: "synthetic", payload: { metadata: { source: "subagent", childID: "ses_child" } } },
-    })
-    expect(h.sessions.wakeIdsFor("session-1", ["msg_w"])).toEqual(["msg_w"])
+    enqueueWake(h)
 
     const second = await h.settle({ prompt: conversation("one", "two"), wakes: ["msg_w"] })
     expect(String(second.error)).toContain("A turn is already running")
@@ -569,10 +728,7 @@ describe("delivery accounting", () => {
     // The refusal that outlasted the recovery is the proof neither happened, so both go
     // back to what they were — an id recorded as delivered is never published again, and
     // that background result would be lost with the message.
-    const row = storage.values.get(STORAGE_SESSION + "session-1")
-    expect(row).toMatchObject({ seen: { count: 1 }, messages: 1, pending: ["msg_w"] })
-    expect(row).not.toHaveProperty("wakes")
-    expect(h.sessions.wakeIdsFor("session-1", ["msg_w"])).toEqual(["msg_w"])
+    expectPendingWake(h, storage)
     await h.dispose()
   })
 
@@ -1883,6 +2039,33 @@ describe("A7 lineage", () => {
     const next = await driveTurn(h.sessions, { prompt: conversation("edited", "two") })
     expect(text(next)).toBe(NOTICE + "b")
     // Said once: the turn after it appends to the session that now holds the history.
+    const after = await driveTurn(h.sessions, { prompt: conversation("edited", "two", "three") })
+    expect(text(after)).toBe("c")
+    await h.dispose()
+  })
+
+  test("a restart refused by the fresh credential gate keeps its seed notice for the next prompt", async () => {
+    const storage = new MemoryStorage()
+    const h = harness(
+      {
+        failAccountReads: [{ read: 1, process: 1, message: "account expired before seed" }],
+        turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]],
+      },
+      { storage },
+    )
+    await driveTurn(h.sessions, { prompt: conversation("one") })
+
+    const refused = await h.settle({ prompt: conversation("edited") })
+
+    expect(String(refused.error)).toContain("credential check failed")
+    expect(h.prompts()).toHaveLength(1)
+    expect(text(refused.parts)).not.toContain(NOTICE)
+    expect(storage.values.get(STORAGE_SESSION + "session-1")).not.toHaveProperty("inflight")
+
+    const next = await driveTurn(h.sessions, { prompt: conversation("edited", "two") })
+    expect(text(next)).toBe(NOTICE + "b")
+    expect(h.prompts().at(-1)).toContain("edited")
+    expect(h.prompts().at(-1)).toContain("two")
     const after = await driveTurn(h.sessions, { prompt: conversation("edited", "two", "three") })
     expect(text(after)).toBe("c")
     await h.dispose()
@@ -3665,9 +3848,9 @@ describe("session control", () => {
       ],
     })
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
-    // The gate's read and the one after the turn (§5): the allowance a turn spent is only
-    // visible once the turn is over, so a turn reads the account twice.
-    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(2)
+    // Two pre-send gates and the read after the turn (§5): the allowance a turn spent is
+    // only visible once the turn is over, so a turn reads the account three times.
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(3)
 
     await driveTurn(h.sessions, { prompt: conversation("one", "two") })
     // The snapshot, not the old cache, decided what had to be written again, and a
@@ -3675,10 +3858,10 @@ describe("session control", () => {
     // written although it now matches, and `ask` is re-applied.
     expect(writes(h, "model")).toEqual(["test-model", "test-model"])
     expect(writes(h, "mode")).toEqual(["ask", "ask"])
-    // The effective model may have changed under the attestation, so the gate re-reads it, and
-    // that turn's own follow read follows: four account reads, and the identity still twice.
-    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(4)
-    expect(h.entries("recv").filter((entry) => entry.method === "_identity/read")).toHaveLength(2)
+    // The effective model may have changed under the attestation, so both gates re-read it,
+    // and that turn's own follow read follows: six account reads, and the identity four times.
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(6)
+    expect(h.entries("recv").filter((entry) => entry.method === "_identity/read")).toHaveLength(4)
     await h.dispose()
   })
 
@@ -3701,13 +3884,17 @@ describe("session control", () => {
     })
     await driveTurn(h.sessions, { prompt: userPrompt("one") })
     await driveTurn(h.sessions, { prompt: conversation("one", "two"), model: "other" })
-    // The order, not only the count: a gate asks both questions together before each prompt it
-    // has not checked yet, and the turn's own follow read asks the account alone (§5).
+    // The order, not only the count: each turn has two gates asking both questions together,
+    // and its own follow read asks the account alone (§5).
     const gateRead = (entry: LogEntry): boolean =>
       entry.method === "_identity/read" || entry.method === "_account/read"
     expect(h.entries("recv").filter(gateRead).map((entry) => entry.method)).toEqual([
       "_identity/read",
       "_account/read",
+      "_identity/read",
+      "_account/read",
+      "_account/read",
+      "_identity/read",
       "_account/read",
       "_identity/read",
       "_account/read",

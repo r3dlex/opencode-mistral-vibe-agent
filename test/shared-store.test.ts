@@ -82,9 +82,30 @@ async function takeBackRefusal(storage: AfterMarker) {
   return { h, result }
 }
 
+async function credentialTakeBack(storage: AfterMarker) {
+  const h = harness(
+    {
+      failAccountReads: [{ read: 4, message: "account expired before dispatch" }],
+      turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]],
+    },
+    { storage },
+  )
+  await driveTurn(h.sessions, { prompt: userPrompt("one") })
+  storage.armed = true
+  const result = await h.settle({ prompt: conversation("one", "two") })
+  return { h, result }
+}
+
 function markerStanding(storage: MemoryStorage) {
   const standing = row(storage)
   expect(standing?.inflight).toBeDefined()
+}
+
+async function expectUnconfirmedNext(h: Harness): Promise<void> {
+  const next = await h.settle({ prompt: conversation("one", "two", "three") })
+  expect(String(next.error)).toContain("replay does not contain")
+  expect(received(h, "session/load")).toHaveLength(1)
+  expect(h.prompts()).toHaveLength(1)
 }
 
 describe("a row another process moved", () => {
@@ -310,6 +331,56 @@ describe("a row another process moved", () => {
 // A false "another process moved it" would restart a warm child for nothing, so the paths where
 // this process's own writes go wrong or come back changed are the ones tried here.
 describe("one process alone", () => {
+  test("a credential refusal whose take-back write fails stays unconfirmed on the next prompt", async () => {
+    const storage = new AfterMarker()
+    storage.onMarker = () => {
+      storage.failWrites = true
+    }
+    const { h, result } = await credentialTakeBack(storage)
+    expect(String(result.error)).toContain("credential check failed")
+    expect(h.prompts()).toHaveLength(1)
+    markerStanding(storage)
+    storage.failWrites = false
+    await expectUnconfirmedNext(h)
+    await h.dispose()
+  })
+
+  test("a credential refusal whose take-back cannot read the row stays unconfirmed", async () => {
+    const storage = new AfterMarker()
+    storage.onMarker = () => {
+      storage.broken = true
+    }
+    const { h, result } = await credentialTakeBack(storage)
+    expect(String(result.error)).toContain("credential check failed")
+    expect(h.prompts()).toHaveLength(1)
+    markerStanding(storage)
+    expect(h.events.some((entry) => entry.event === "session.row.unread")).toBe(true)
+    storage.broken = false
+
+    await expectUnconfirmedNext(h)
+    await h.dispose()
+  })
+
+  test("a credential refusal whose take-back finds a moved row leaves it unconfirmed", async () => {
+    const storage = new AfterMarker()
+    let foreign: Row | undefined
+    storage.onMarker = (key) => {
+      const marked = row(storage)
+      if (marked === undefined) throw new Error("the marker is missing")
+      foreign = { ...marked, messages: 99 }
+      storage.values.set(key, foreign)
+    }
+    const { h, result } = await credentialTakeBack(storage)
+    expect(String(result.error)).toContain("credential check failed")
+    expect(h.prompts()).toHaveLength(1)
+    expect(row(storage)).toEqual(foreign)
+    expect(h.events.some((entry) => entry.event === "session.row.moved")).toBe(true)
+
+    await expectUnconfirmedNext(h)
+    expect(row(storage)).toEqual(foreign)
+    await h.dispose()
+  })
+
   test("a settled row that can be neither written nor read back is left standing, not invalidated", async () => {
     const storage = new AfterMarker()
     storage.onMarker = () => {

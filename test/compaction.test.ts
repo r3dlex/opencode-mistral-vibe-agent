@@ -8,10 +8,11 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Fiber } from "effect"
 import { compactSummary } from "../src/acp/compaction.ts"
+import type { FormBridge, FormOutcome } from "../src/acp/forms.ts"
 import { STORAGE_SESSION } from "../src/config.ts"
 import { NOTICE } from "../src/model/prompt.ts"
 import { COMPACTION_EMPTY_NOTICE, compactionAnswer } from "../src/plugin.ts"
-import { conversation, harness, parts, text, userPrompt, waitFor, type Harness } from "./lib/harness.ts"
+import { TWO_MODELS, abortOnNote, conversation, harness, parts, text, userPrompt, waitFor, type Harness } from "./lib/harness.ts"
 
 /** One request message as the `compaction` hook carries it: a role and its content. */
 interface HookMessage {
@@ -47,6 +48,15 @@ function checkpoint(summary: string, recent?: string): string {
 }
 
 const CHECKPOINT = checkpoint("Earlier work.", "[User]: one\n[Assistant]: a")
+
+function allowanceAccount(usagePercentage: number, resetAt: string) {
+  return {
+    status: "ready",
+    plan: { kind: "chat", name: "PRO", title: "Pro" },
+    apiKey: null,
+    budget: { usagePercentage, resetAt, paygEnabled: false },
+  }
+}
 
 /** A harness whose four scripted turns answer `a`, `b`, `c`, `d`. */
 function scripted(): Harness {
@@ -89,6 +99,14 @@ async function compacted(
   const event: HookEvent = { sessionID: "session-1", messages }
   await Effect.runPromise(compactionAnswer(h.sessions, notify)(event))
   return event
+}
+
+async function compactRefusalDetail(h: Harness): Promise<string | undefined> {
+  const attempt = await h.sessions.compact("session-1", said("one"))
+  expect(h.prompts()).toHaveLength(1)
+  expect(attempt.reason).toBe("failed")
+  expect(h.entries("cancel")).toHaveLength(0)
+  return attempt.detail
 }
 
 /**
@@ -165,6 +183,58 @@ async function continued(): Promise<Harness> {
   return h
 }
 
+function mirrorCredentialHarness(): Harness {
+  return harness(
+    {
+      turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]],
+      failAccountReads: [{ read: 4, message: "account expired before mirror" }],
+    },
+    { compaction: false },
+  )
+}
+
+async function abortedMirrorRefusal(): Promise<Harness> {
+  const h = mirrorCredentialHarness()
+  await h.drive({ prompt: userPrompt("one") })
+  await compacted(h, said("one"))
+  let holding = false
+  let release = () => {}
+  h.storage.holdSet = () => {
+    holding = true
+    return new Promise<void>((resolve) => {
+      release = resolve
+    })
+  }
+  const controller = new AbortController()
+  const stopped = h.driveLive({ prompt: conversation(CHECKPOINT, "two"), signal: controller.signal })
+  await waitFor(() => (holding ? true : undefined))
+  controller.abort()
+  h.storage.holdSet = undefined
+  release()
+  await stopped.done
+  return h
+}
+
+function heldCancelForms(): FormBridge {
+  let settle: ((outcome: FormOutcome) => void) | undefined
+  return {
+    usable: () => true,
+    create: async () => ({ id: "form-1" }),
+    wait: ({ signal }) =>
+      new Promise<FormOutcome>((resolve) => {
+        settle = resolve
+        if (signal.aborted) resolve({ status: "aborted" })
+        signal.addEventListener("abort", () => resolve({ status: "aborted" }), { once: true })
+      }),
+    cancel: async () => {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0)
+      })
+      settle?.({ status: "cancelled" })
+    },
+  }
+}
+
 describe("the summary", () => {
   test("names the objective and the last requests, and never nests a checkpoint", () => {
     const summary = compactSummary([
@@ -214,6 +284,121 @@ describe("answering the compaction", () => {
     expect(h.events.filter((entry) => entry.event === "session.compacted")).toHaveLength(1)
     // The host's result is what skips its compaction model; the hook has no model to skip.
     expect(event.result?.summary).not.toBe(compactSummary(said("one")))
+    await h.dispose()
+  })
+
+  test("a credential refusal before /compact sends neither a prompt nor a cancel", async () => {
+    const h = harness({
+      turns: [[{ text: "a" }]],
+      compact: { summary: "must not be written" },
+      failAccountReads: [{ read: 3, message: "account expired before compact" }],
+    })
+    await h.drive({ prompt: userPrompt("one") })
+
+    expect(await compactRefusalDetail(h)).toContain("credential check failed")
+    expect(h.events.some((entry) => entry.event === "session.compacted")).toBe(false)
+    await h.dispose()
+  })
+
+  test("an abort during the compact credential gate sends neither prompt nor cancel", async () => {
+    const h = harness({
+      turns: [[{ text: "a" }]],
+      compact: { summary: "must not be written" },
+      holdAccountReads: [{ read: 3, gate: "compact-credential" }],
+    })
+    await h.drive({ prompt: userPrompt("one") })
+    const controller = new AbortController()
+    const pending = h.sessions.compact("session-1", said("one"), controller.signal)
+    await waitFor(() =>
+      h.entries("account-held").length === 1 || h.prompts().includes("/compact") ? true : undefined,
+    )
+
+    controller.abort()
+    h.open("compact-credential")
+    const attempt = await pending
+
+    expect(attempt.reason).toBe("interrupted")
+    expect(h.prompts()).toHaveLength(1)
+    expect(h.entries("cancel")).toHaveLength(0)
+    await h.dispose()
+  })
+
+  test("an abort between the compact gate and send does not cancel an undispatched prompt", async () => {
+    const h = harness({
+      turns: [[{ text: "a" }]],
+      compact: { summary: "must not be written" },
+    })
+    await h.drive({ prompt: userPrompt("one") })
+    const controller = new AbortController()
+    const signal = controller.signal
+    const add = signal.addEventListener.bind(signal)
+    Object.defineProperty(signal, "addEventListener", {
+      value: (...args: Parameters<AbortSignal["addEventListener"]>) => {
+        add(...args)
+        if (args[0] === "abort") controller.abort()
+      },
+    })
+
+    const attempt = await h.sessions.compact("session-1", said("one"), signal)
+
+    expect(h.prompts()).toHaveLength(1)
+    expect(h.entries("cancel")).toHaveLength(0)
+    expect(attempt.reason).toBe("interrupted")
+    await h.dispose()
+  })
+
+  test.each([
+    { name: "model", change: { model: "other" }, expected: /model/ },
+    { name: "mode", change: { mode: "auto-approve" }, expected: /mode/ },
+    { name: "thinking", change: { thinking: "high" }, expected: /thinking/ },
+  ])("a $name switch during the compact credential read refuses before /compact", async ({ change, expected }) => {
+    const h = harness({
+      models: TWO_MODELS,
+      turns: [[{ text: "a" }]],
+      compact: { summary: "must not be written" },
+      switchOnAccountReads: [{ read: 3, ...change }],
+    })
+    await h.drive({ prompt: userPrompt("one") })
+
+    expect(await compactRefusalDetail(h)).toMatch(expected)
+    await h.dispose()
+  })
+
+  test("a thinking option that appears during the compact credential read refuses before /compact", async () => {
+    const h = harness({
+      thinkingVisible: false,
+      turns: [[{ text: "a" }]],
+      compact: { summary: "must not be written" },
+      switchOnAccountReads: [{ read: 3, thinking: "high" }],
+    })
+    await h.drive({ prompt: userPrompt("one") })
+
+    expect(await compactRefusalDetail(h)).toMatch(/thinking/)
+    await h.dispose()
+  })
+
+  test("a passed reset is re-read before the compact allowance guard", async () => {
+    const h = harness(
+      {
+        accountByRead: [
+          allowanceAccount(12.5, "2999-01-01T00:00:00Z"),
+          allowanceAccount(12.5, "2999-01-01T00:00:00Z"),
+          allowanceAccount(12.5, "2999-01-01T00:00:00Z"),
+          allowanceAccount(100.4, "2020-01-01T00:00:00Z"),
+          allowanceAccount(3.2, "2999-01-01T00:00:00Z"),
+        ],
+        turns: [[{ text: "a" }]],
+        compact: { summary: "after reset" },
+      },
+      { allowPayg: false },
+    )
+    await h.drive({ prompt: userPrompt("one") })
+
+    const attempt = await h.sessions.compact("session-1", said("one"))
+
+    expect(h.prompts()).toHaveLength(2)
+    expect(attempt.summary).toBe("after reset")
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(5)
     await h.dispose()
   })
 
@@ -588,6 +773,95 @@ describe("lineage after a host compaction", () => {
     expect(h.events.some((entry) => entry.event === "session.restarted")).toBe(false)
     expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
     expect(h.prompts().at(-1)).toContain("four")
+    await h.dispose()
+  })
+
+  test("a mirror credential refusal costs the mirror, not the outer turn", async () => {
+    const h = mirrorCredentialHarness()
+    await h.drive({ prompt: userPrompt("one") })
+    await compacted(h, said("one"))
+
+    const turn = await h.settle({ prompt: conversation(CHECKPOINT, "two") })
+
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
+    expect(turn.error).toBeUndefined()
+    expect(text(turn.parts)).toBe("b")
+    expect(h.prompts().at(-1)).toContain("two")
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(7)
+
+    const next = await h.settle({ prompt: conversation(CHECKPOINT, "two", "three") })
+    expect(next.error).toBeUndefined()
+    expect(text(next.parts)).toBe("c")
+    expect(h.events.filter((entry) => entry.event === "session.compact.superseded")).toHaveLength(1)
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
+    await h.dispose()
+  })
+
+  test("a superseded mirror does not suppress a new checkpoint's mirror", async () => {
+    const h = mirrorCredentialHarness()
+    await h.drive({ prompt: userPrompt("one") })
+    await compacted(h, said("one"))
+    const first = await h.settle({ prompt: conversation(CHECKPOINT, "two") })
+    expect(first.error).toBeUndefined()
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
+
+    const later = checkpoint("Later work.", "[User]: two\n[Assistant]: b")
+    await compacted(h, said(CHECKPOINT, "two"))
+    const second = await h.settle({ prompt: conversation(later, "three") })
+
+    expect(h.events.filter((entry) => entry.event === "session.compact.superseded")).toHaveLength(1)
+    expect(second.error).toBeUndefined()
+    expect(text(second.parts)).toBe("c")
+    expect(h.events.filter((entry) => entry.event === "session.restarted")).toHaveLength(0)
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
+    await h.dispose()
+  })
+
+  test("an abort at a successful mirror gate does not dispatch or record a retry", async () => {
+    const abort = abortOnNote("allowance.checked", 4)
+    const h = harness(
+      {
+        turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]],
+        elicitOnAccountRead: 4,
+        holdAccountReads: [{ read: 4, gate: "mirror-read" }],
+      },
+      {
+        compaction: false,
+        forms: heldCancelForms(),
+        onNote: abort.onNote,
+      },
+    )
+    await h.drive({ prompt: userPrompt("one") })
+    await compacted(h, said("one"))
+    abort.arm()
+    const stopped = h.driveLive({ prompt: conversation(CHECKPOINT, "two"), signal: abort.controller.signal })
+    await waitFor(() => h.events.find((entry) => entry.event === "elicitation.created"))
+    await waitFor(() => h.entries("account-held").find((entry) => entry.read === 4))
+    h.open("mirror-read")
+    await stopped.done
+
+    expect(abort.count()).toBe(4)
+    expect(h.prompts()).toHaveLength(1)
+    const next = await h.settle({ prompt: conversation("one", "two") })
+    expect(next.error).toBeUndefined()
+    expect(text(next.parts)).toBe("b")
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
+    expect(h.events.filter((entry) => entry.event === "session.compact.failed")).toHaveLength(0)
+    await h.dispose()
+  })
+
+  test("a pending mirror retries with unchanged lineage even without checkpoint state", async () => {
+    const h = await abortedMirrorRefusal()
+    expect(h.prompts()).toHaveLength(1)
+
+    const turn = await h.settle({ prompt: conversation("one", "two") })
+
+    expect(turn.error).toBeUndefined()
+    expect(text(turn.parts)).toBe("b")
+    expect(h.prompts().at(-2)).toBe("/compact")
+    expect(h.prompts().at(-1)).toContain("two")
+    expect(h.events.filter((entry) => entry.event === "session.compact.superseded")).toHaveLength(0)
+    expect(h.events.filter((entry) => entry.event === "session.compacted")).toHaveLength(1)
     await h.dispose()
   })
 
