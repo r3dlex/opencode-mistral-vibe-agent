@@ -37,14 +37,16 @@ bun run check       # lint, dup, knip, then typecheck and test - the whole gate
 ```
 
 Run `bun run check` before you push. CI runs `bun run lint`, `bun run dup` and `bun run knip` on Ubuntu, then
-`bun run verify` (`typecheck` then `test`) on Ubuntu and Windows (`.github/workflows/ci.yml`), so a POSIX-only change
-is still checked on Windows and the reverse. The three checks before `verify` share the docs-only condition; if one
+`bun run verify` (`typecheck` then `test`) on Ubuntu for every change that reaches the gate. Windows runs the same
+`verify` on pushes to `main`, on the nightly schedule, on manual dispatch, and on a pull request that touches a
+platform-sensitive path (`.github/workflows/ci.yml`). The three checks before `verify` share the docs-only condition; if one
 fails the other two still report and the job fails overall.
 
-A pull request that touches only `*.md`, `docs/` or `LICENSE` skips the build and still reports both required
-`Verify (...)` checks. The fast path keeps the same bar for anything that can reach it: source, tests, fixtures,
-configuration, the lockfile and the workflows all run the full gate. There is no separate Markdown linter;
-documentation is reviewed by reading.
+A pull request that touches only `*.md`, `docs/` or `LICENSE` skips the build and still reports both
+`Verify (...)` checks. A pull request that misses every platform-sensitive path still reports
+`Verify (windows-latest)` after skipping the Windows suite. The fast path keeps the same bar for anything that can
+reach the Ubuntu gate: source, tests, fixtures, configuration, the lockfile and the workflows all run it. There is no
+separate Markdown linter; documentation is reviewed by reading.
 
 `lint` has two classes of rule. Rules the code already satisfies are errors and fail the run; rules with a recorded
 backlog are warnings that must not grow. `dup` compares against a committed baseline, so only new duplication fails.

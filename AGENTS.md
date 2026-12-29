@@ -95,9 +95,11 @@ reads its entries and exceptions from `knip.jsonc`; each exception carries its r
 configuration with a stated reason. Do not downgrade a rule, add a baseline entry, or skip a check to get a change
 through.
 
-CI runs `architecture:check`, `lint`, `dup` and `knip` on Ubuntu before `verify`, which runs on both platforms. The source checks share the
-docs-only condition; if one fails the others still report and the job fails overall. Platform-specific tests skip off
-their own platform; CI runs both, so a skip is not a failure to chase. Live evidence
+CI runs `architecture:check`, `lint`, `dup` and `knip` on Ubuntu before `verify`. Ubuntu runs `verify` on every change
+that reaches the gate. Windows runs `verify` on pushes to `main`, on the nightly schedule, on manual dispatch, and on a
+pull request that touches a platform-sensitive path; every pull request still reports `Verify (windows-latest)`. The
+source checks share the docs-only condition; if one fails the others still report and the job fails overall.
+Platform-specific tests skip off their own platform; a skip is not a failure to chase. Live evidence
 comes from `tools/acceptance/`, which boots a real OpenCode and Vibe. It is opt-in: read
 `tools/acceptance/README.md` before running it, and record what a live run showed in the commit message or issue rather
 than in the suite.

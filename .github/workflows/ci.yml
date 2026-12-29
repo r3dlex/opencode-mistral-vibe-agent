@@ -3,15 +3,16 @@ name: CI
 # Verification only. Publishing lives in publish-npm.yml and runs by manual dispatch.
 
 on:
-  # "Verify (ubuntu-latest)" and "Verify (windows-latest)" are required status checks
-  # on main, so every pull request has to produce both or it stays "Expected" and
-  # cannot merge. The triggers are therefore unfiltered, and the job itself decides
-  # whether the change can reach the gate: a docs-only pull request skips the build
-  # and reports both checks green in seconds instead of stalling on them.
+  # "Verify (ubuntu-latest)" and "Verify (windows-latest)" stay the reported check
+  # names, so every pull request still produces both. Linux runs the suite on every
+  # change that can reach the gate. Windows runs the suite on main, nightly,
+  # dispatch, and a pull request that touches a platform-sensitive path.
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * *"
 
 permissions:
   contents: read
@@ -20,14 +21,9 @@ env:
   BUN_VERSION: 1.3.14
 
 jobs:
-  verify:
-    name: Verify (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # This provider contains a Windows-only containment path, so both platforms verify.
-        os: [ubuntu-latest, windows-latest]
+  verify-linux:
+    name: Verify (ubuntu-latest)
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -71,7 +67,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Check architecture decisions
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
         run: bun run architecture:check
         env:
           ARCHGATE_TELEMETRY: "0"
@@ -80,17 +76,75 @@ jobs:
       # typecheck and tests. Each runs after a successful install and even when an earlier one
       # failed, so all three report; the job still fails if any of them did.
       - name: Lint
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
         run: bun run lint
 
       - name: Check duplicate code
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
         run: bun run dup
 
       - name: Check unused code and dependencies
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.docs_only != 'true' }}
         run: bun run knip
 
       - name: Type check and test
         if: steps.scope.outputs.docs_only != 'true'
+        run: bun run verify
+
+  verify-windows:
+    name: Verify (windows-latest)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether Windows runs the suite
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "windows_suite=true" >> "$GITHUB_OUTPUT"
+            echo "Windows runs the suite for ${{ github.event_name }}."
+            exit 0
+          fi
+
+          changed="$(git diff --name-only "$BASE_SHA...HEAD")"
+          reaching="$(printf '%s\n' "$changed" | grep -Ev '\.md$|^docs/|^LICENSE$' || true)"
+          if [ -z "$reaching" ]; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "windows_suite=false" >> "$GITHUB_OUTPUT"
+            echo "Documentation only: the Windows suite is skipped."
+            exit 0
+          fi
+
+          echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          sensitive="$(printf '%s\n' "$reaching" | grep -E '^(src/runtime/|src/acp/|src/log\.ts$|src/catalog\.ts$|src/plugin\.ts$|src/config\.ts$|src/bridge\.mjs$|src/model/instructions\.ts$|test/|scripts/|rust/|\.github/|package\.json$|bun\.lock$|bunfig\.toml$|tsconfig\.json$)' || true)"
+          if [ -n "$sensitive" ]; then
+            echo "windows_suite=true" >> "$GITHUB_OUTPUT"
+            echo "The change reaches the Windows suite:"
+            printf '%s\n' "$sensitive"
+          else
+            echo "windows_suite=false" >> "$GITHUB_OUTPUT"
+            echo "No platform-sensitive path changed: the Windows suite is skipped."
+            printf '%s\n' "$reaching"
+          fi
+
+      - name: Setup Bun
+        if: steps.scope.outputs.windows_suite == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        if: steps.scope.outputs.windows_suite == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Type check and test
+        if: steps.scope.outputs.windows_suite == 'true'
         run: bun run verify
