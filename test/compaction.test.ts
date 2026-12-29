@@ -805,7 +805,7 @@ describe("lineage after a host compaction", () => {
     await h.dispose()
   })
 
-  test("a mode switch during the mirror credential read refuses the outer prompt", async () => {
+  test("a mode switch during the mirror credential read preserves retry and refuses the outer prompt", async () => {
     const h = harness(
       {
         models: TWO_MODELS,
@@ -822,6 +822,11 @@ describe("lineage after a host compaction", () => {
     expect(String(turn.error)).toMatch(/mode/)
     expect(h.prompts()).toHaveLength(1)
     expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
+
+    const retry = await h.settle({ prompt: conversation("one", "two") })
+    expect(retry.error).toBeUndefined()
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
+    expect(h.prompts().at(-1)).toContain("two")
     await h.dispose()
   })
 

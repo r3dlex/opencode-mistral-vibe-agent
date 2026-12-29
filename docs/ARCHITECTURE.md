@@ -320,8 +320,12 @@ plugin keeps the last summary with the messages it covered:
 
 A checkpoint the hook did not serve through Vibe is mirrored on the next turn: `/compact` is sent once before the
 prompt, while Vibe still holds the history the checkpoint describes. Every mirror attempt runs its own fresh gate
-immediately before that send (§5). A refusal leaves `mirrored` unchanged and is swallowed, so the outer turn continues
-to its own mark, fresh gate and prompt. Pending retry and lineage reconciliation are independent (§3.4).
+immediately before that send (§5). A refusal leaves `mirrored` unchanged and records an independent pending intent
+(§3.4). Credential and allowance refusals are swallowed, so the outer turn continues to its own mark, fresh gate and
+prompt. When the refusal invalidated the effective options snapshot, the outer turn still writes its mark; its
+post-mark attestation refuses dispatch and pre-dispatch cleanup takes the mark back. A fence propagates immediately
+and leaves retry intent unrecorded. A later turn reopens and re-applies the settings before retrying that intent.
+Lineage reconciliation remains independent (§3.4).
 
 #### Vibe compacts by itself
 
@@ -405,8 +409,9 @@ Undos are applied in order:
 - When the compaction request's user messages extend the delivered lineage, everything delivered is behind the
   checkpoint. The next turn delivers any message the checkpoint swallowed before Vibe saw it, then the newer ones. If
   neither exists, it delivers the checkpoint itself.
-- A refused mirror records an independent pending intent with its checkpoint identity and covered `seen` lineage.
-  The intent stands apart from `checkpoint`, `covers`, `compactedSeen` and `compacted`. While that lineage matches and no
+- A credential, allowance or attestation refusal records an independent pending intent with its checkpoint identity
+  and covered `seen` lineage. A fence propagates without recording that intent. The intent stands apart from
+  `checkpoint`, `covers`, `compactedSeen` and `compacted`. While that lineage matches and no
   restart or seed is planned, the next turn retries with a fresh gate; success clears the intent. An accepted prompt that
   advances the lineage logs `session.compact.superseded` and clears it without a stale send. Dropping the session also clears it.
 - Otherwise the turn seeds from the checkpoint's text and logs why.
@@ -1007,7 +1012,7 @@ own question form, so there is no second interface.
 - A workspace or organisation in the identity is not a refusal, because personal accounts report them too.
 - Those reads, model/mode/thinking attestation and the allowance guard run immediately before every `client.prompt`:
   the initial dispatch after its marker and post-mark attestation, every stale-turn resend, compact and mirror. The
-  earlier main-flow reading and post-mark attestation are additional checks, never substitutes for the wire-send gate.
+  earlier main-flow reading and post-mark attestation supplement the wire-send gate.
 - A pre-dispatch refusal proves non-admission: no prompt crosses the wire. Initial and resend cleanup restores the
   identical payload, prior counts, journal covers, committed and pending wakes, and recovery flags, and takes back the
   marker. A first-send refusal also preserves the seed flag and emits no NOTICE. Take-back can fail:
@@ -1024,8 +1029,8 @@ own question form, so there is no second interface.
 - `allowPayg: false` refuses a dispatch while its fresh reading is at or past 100%, and names the setting and the reset
   day. A reading whose reset day has passed is refreshed first, including before compact, and if that fails the refusal
   stands.
-- The post-turn reading updates the next guard, and a turn can cross the limit while it runs. The setting is documented
-  as an early refusal, not a guarantee.
+- The post-turn reading updates the next guard, and a turn can cross the limit while it runs. The setting provides an
+  early refusal, and the runtime enforces the limit during the turn.
 - With the top-up off, Mistral refuses an exhausted turn itself. The plugin replaces `You're out of Vibe allowance.`
   with a sentence that names the dashboard switch and the reset day. It matches the sentence because the plain rate
   limit has the same code, `-31001`.

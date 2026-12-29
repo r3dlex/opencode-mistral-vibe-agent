@@ -4038,7 +4038,6 @@ export class Sessions {
       this.vibeCompacted(entry)
       this.note("session.compacted", { sessionID: entry.sessionID })
     } catch (error) {
-      if (entry.options === undefined) throw error
       if (entry.options === options) entry.checkedModel = checkedModel
       if (live.fenced.value) throw error
       entry.pendingMirror = { checkpoint, seen }
@@ -4144,7 +4143,7 @@ export class Sessions {
       // this prompt, so what answers is a session that survives the checkpoint instead of
       // one rebuilding its context from the host's summary.
       if (plan.mirror) await this.mirror(client, entry, live, opened.sessionId, plan.mirrorCheckpoint, gate)
-      this.attested(entry, options, input)
+      if (entry.options !== undefined) this.attested(entry, options, input)
       // What is still undelivered is derived here, not in `turn`: `confirm` can move
       // the delivered count after that plan was made. A checkpoint stands for every message
       // before it, so what a continuation delivers starts right after it instead.
@@ -5180,7 +5179,15 @@ export class Sessions {
    * landed while a write or a read was pending drops it, and nothing is sent.
    */
   private attested(entry: Entry, options: ReadonlyArray<ConfigOption>, input: AttestationInput): void {
-    const latest = entry.options ?? options
+    const latest = entry.options
+    if (latest === undefined) {
+      entry.checkedModel = undefined
+      entry.pinned = undefined
+      throw new Refused(
+        "r3dlex-mistral-acp: Vibe's effective model/mode/thinking options are unavailable, so nothing was sent. " +
+          "Send the message again; the next turn re-applies the chosen settings and re-checks the account.",
+      )
+    }
     if (option(latest, "model")?.currentValue !== option(options, "model")?.currentValue) {
       entry.checkedModel = undefined
     }

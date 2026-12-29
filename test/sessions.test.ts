@@ -19,7 +19,7 @@ import { VibeLanguageModel } from "../src/model/language-model.ts"
 import { running } from "../src/runtime/process.ts"
 import { register, retire } from "../src/runtime/router.ts"
 import { workspaceTrust } from "../src/acp/client.ts"
-import type { AccountReadHold, AccountReading } from "./fake/agent.ts"
+import type { AccountReadFailure, AccountReadHold, AccountReading } from "./fake/agent.ts"
 import {
   HELD_SECOND_TURN,
   MemoryStorage,
@@ -420,12 +420,7 @@ describe("delivery accounting", () => {
       readonly teardownOnAccountRead?: number
     },
     script: {
-      readonly failAccountReads?: ReadonlyArray<{
-        readonly read: number
-        readonly message: string
-        readonly code?: number
-        readonly gate?: string
-      }>
+      readonly failAccountReads?: ReadonlyArray<AccountReadFailure>
       readonly accountByRead?: ReadonlyArray<AccountReading>
       readonly holdAccountReads?: ReadonlyArray<AccountReadHold>
     } = {},

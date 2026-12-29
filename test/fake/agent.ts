@@ -744,6 +744,7 @@ interface Script {
 }
 
 export type AccountReading = NonNullable<Script["account"]>
+export type AccountReadFailure = NonNullable<Script["failAccountReads"]>[number]
 
 /** The only environment names this file ever records. */
 const LOGGED_ENV = [
