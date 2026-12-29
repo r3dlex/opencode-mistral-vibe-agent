@@ -12,7 +12,8 @@ import type { FormBridge, FormOutcome } from "../src/acp/forms.ts"
 import { STORAGE_SESSION } from "../src/config.ts"
 import { NOTICE } from "../src/model/prompt.ts"
 import { COMPACTION_EMPTY_NOTICE, compactionAnswer } from "../src/plugin.ts"
-import { TWO_MODELS, abortOnNote, conversation, harness, parts, text, userPrompt, waitFor, type Harness } from "./lib/harness.ts"
+import type { AccountReadFailure } from "./fake/agent.ts"
+import { MemoryStorage, TWO_MODELS, abortOnNote, conversation, harness, parts, text, userPrompt, waitFor, type Harness } from "./lib/harness.ts"
 
 /** One request message as the `compaction` hook carries it: a role and its content. */
 interface HookMessage {
@@ -159,6 +160,14 @@ async function interrupted(h: Harness): Promise<HookEvent> {
   return event
 }
 
+class MarkerWrites extends MemoryStorage {
+  readonly rows: string[] = []
+  override async set(key: string, value: Parameters<MemoryStorage["set"]>[1]): Promise<void> {
+    await super.set(key, value)
+    if (key === STORAGE_SESSION + "session-1") this.rows.push(JSON.stringify(value) ?? "undefined")
+  }
+}
+
 /** The row this plugin wrote for the session: what the case reads back out of it. */
 interface StoredRow {
   readonly seen?: { readonly count?: number }
@@ -169,6 +178,41 @@ function stored(h: Harness): StoredRow | undefined {
   // SAFETY: the row is this plugin's own, written by `rowOf` through the same storage the
   // harness holds; every writer builds it from that shape.
   return h.storage.values.get(STORAGE_SESSION + "session-1") as StoredRow | undefined
+}
+
+function mirrorAttestationHarness(
+  storage: MarkerWrites,
+  failAccountReads?: ReadonlyArray<AccountReadFailure>,
+): Harness {
+  return harness(
+    {
+      models: TWO_MODELS,
+      turns: [[{ text: "a" }], [{ text: "b" }]],
+      switchOnAccountReads: [{ read: 4, mode: "auto-approve" }],
+      failAccountReads,
+    },
+    { compaction: false, storage },
+  )
+}
+
+async function expectMirrorAttestationRollback(h: Harness, storage: MarkerWrites): Promise<void> {
+  await h.drive({ prompt: userPrompt("one") })
+  await compacted(h, said("one"))
+  storage.rows.length = 0
+
+  const turn = await h.settle({ prompt: conversation(CHECKPOINT, "two") })
+
+  expect(String(turn.error)).toMatch(/mode/)
+  expect(h.prompts()).toHaveLength(1)
+  expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
+  expect(storage.rows.some((row) => row.includes('"inflight"'))).toBe(true)
+  expect(storage.rows.at(-1)?.includes('"inflight"')).toBe(false)
+  expect(stored(h)).toMatchObject({ seen: { count: 1 }, messages: 1 })
+
+  const retry = await h.settle({ prompt: conversation("one", "two") })
+  expect(retry.error).toBeUndefined()
+  expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
+  expect(h.prompts().at(-1)).toContain("two")
 }
 
 /**
@@ -806,27 +850,16 @@ describe("lineage after a host compaction", () => {
   })
 
   test("a mode switch during the mirror credential read preserves retry and refuses the outer prompt", async () => {
-    const h = harness(
-      {
-        models: TWO_MODELS,
-        turns: [[{ text: "a" }], [{ text: "b" }]],
-        switchOnAccountReads: [{ read: 4, mode: "auto-approve" }],
-      },
-      { compaction: false },
-    )
-    await h.drive({ prompt: userPrompt("one") })
-    await compacted(h, said("one"))
+    const storage = new MarkerWrites()
+    const h = mirrorAttestationHarness(storage)
+    await expectMirrorAttestationRollback(h, storage)
+    await h.dispose()
+  })
 
-    const turn = await h.settle({ prompt: conversation(CHECKPOINT, "two") })
-
-    expect(String(turn.error)).toMatch(/mode/)
-    expect(h.prompts()).toHaveLength(1)
-    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
-
-    const retry = await h.settle({ prompt: conversation("one", "two") })
-    expect(retry.error).toBeUndefined()
-    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
-    expect(h.prompts().at(-1)).toContain("two")
+  test("a defined option update and account failure rolls back the outer mark and preserves retry", async () => {
+    const storage = new MarkerWrites()
+    const h = mirrorAttestationHarness(storage, [{ read: 4, message: "account expired after the option update" }])
+    await expectMirrorAttestationRollback(h, storage)
     await h.dispose()
   })
 

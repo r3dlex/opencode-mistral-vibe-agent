@@ -321,9 +321,10 @@ plugin keeps the last summary with the messages it covered:
 A checkpoint the hook did not serve through Vibe is mirrored on the next turn: `/compact` is sent once before the
 prompt, while Vibe still holds the history the checkpoint describes. Every mirror attempt runs its own fresh gate
 immediately before that send (§5). A refusal leaves `mirrored` unchanged and records an independent pending intent
-(§3.4). Credential and allowance refusals are swallowed, so the outer turn continues to its own mark, fresh gate and
-prompt. When the refusal invalidated the effective options snapshot, the outer turn still writes its mark; its
-post-mark attestation refuses dispatch and pre-dispatch cleanup takes the mark back. A fence propagates immediately
+(§3.4). Credential and allowance refusals are swallowed. The outer turn continues to its own mark, fresh gate and
+prompt when its own attestation passes. When the refusal left the effective options unavailable or changed, the outer
+turn still writes its mark; its post-mark attestation refuses dispatch and pre-dispatch cleanup takes the mark back.
+A fence propagates immediately
 and leaves retry intent unrecorded. A later turn reopens and re-applies the settings before retrying that intent.
 Lineage reconciliation remains independent (§3.4).
 

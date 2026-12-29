@@ -4142,8 +4142,8 @@ export class Sessions {
       // The mirror of the host's own compaction (§3.3): Vibe compacts the session before
       // this prompt, so what answers is a session that survives the checkpoint instead of
       // one rebuilding its context from the host's summary.
+      this.attested(entry, options, input)
       if (plan.mirror) await this.mirror(client, entry, live, opened.sessionId, plan.mirrorCheckpoint, gate)
-      if (entry.options !== undefined) this.attested(entry, options, input)
       // What is still undelivered is derived here, not in `turn`: `confirm` can move
       // the delivered count after that plan was made. A checkpoint stands for every message
       // before it, so what a continuation delivers starts right after it instead.
