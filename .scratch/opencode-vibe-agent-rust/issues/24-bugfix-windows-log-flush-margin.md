@@ -1,0 +1,16 @@
+# windows-log-flush-margin: Make the buffered-flush burst test deterministic on the Windows hosted runner.
+
+**Blocked by:** none
+
+**Status:** ready-for-agent
+
+**Kind:** behavior
+
+The buffered-flush burst test at test/log.test.ts:445 — `the buffered flush > a burst of log lines does not stall the shared event loop`: 50,000 synchronous `log.line` calls on a `LogFile` with `flush: "buffered"`, a 50 ms `setTimeout` probe, then a wait of `bound = 400` ms asserting `firedAt - start` stays below the 400 ms bound — is an intermittent timing-margin flake on Windows hosted runners and is proven pre-existing. It failed on PR #28 (run 52397621366, job 162077689906, Verify (windows-latest), received 483.95 ms against the 400 ms bound) and on a run of main itself at 8f7c21e (job 162006041498, 2026-12-28T20:16:35Z, received 487.41 ms) while other main runs passed; macOS local runs pass. The evidence log for the PR #28 failure is preserved at /private/var/folders/pn/wg77yf4503nb03q5f92gt0xm0000gp/T/opencode/pr28-windows-ci.log.
+
+Scope: this ticket owns only the Windows log-flush margin flake. The broader load-sensitive flake class is tracked by ticket 19 (test-infra-load-hardening).
+
+## Acceptance criteria
+
+- [ ] The red regression test named here, `the buffered flush > a burst of log lines does not stall the shared event loop` at test/log.test.ts:445, passes deterministically on the Windows hosted runner across repeated runs.
+- [ ] Any timing-margin change (the 400 ms bound, the 50 ms probe or the burst size) is justified and recorded in the ticket work log.
