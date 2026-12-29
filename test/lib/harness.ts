@@ -233,6 +233,7 @@ export interface HarnessOptions {
   readonly bridgeUnavailable?: string
   /** The runtime that runs the bridge script; defaults to this process's own. */
   readonly bridgeBinary?: string
+  readonly launcherBinary?: string
   /**
    * The script the bridge runs; defaults to the package's own. A case that needs a bridge which
    * binds and never answers points this at a file that is not there.
@@ -397,7 +398,7 @@ export function harness(script: unknown, options: HarnessOptions = {}): Harness 
     toolMode: options.toolMode ?? "vibe",
     bridgeUnavailable: options.bridgeUnavailable,
     launcher: {
-      binary: process.execPath,
+      binary: options.launcherBinary ?? process.execPath,
       args: [AGENT, scriptPath, logPath, state],
       env,
       ...(options.contain === undefined ? {} : { seam: { contain: options.contain } }),
