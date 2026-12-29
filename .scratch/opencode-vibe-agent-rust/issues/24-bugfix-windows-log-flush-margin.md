@@ -14,3 +14,7 @@ Scope: this ticket owns only the Windows log-flush margin flake. The broader loa
 
 - [ ] The red regression test named here, `the buffered flush > a burst of log lines does not stall the shared event loop` at test/log.test.ts:445, passes deterministically on the Windows hosted runner across repeated runs.
 - [ ] Any timing-margin change (the 400 ms bound, the 50 ms probe or the burst size) is justified and recorded in the ticket work log.
+
+## Work log
+
+- 2026-12-29: the 400 ms bound measured wall time from the start of the burst until a 50 ms timer fired. The 50,000 synchronous `log.line` calls occupy the loop for that whole burst, so a Windows hosted runner whose burst itself takes ~430–480 ms fails the bound even when buffered flush never waits on disk. PR #28 recorded 483.95 ms; main at 8f7c21e recorded 487.41 ms. The 400 ms bound, the 50 ms probe and the burst size are gone. The test now schedules a `setImmediate` probe, runs the same burst, and asserts that the probe ran and that the live file did not already end at `burst-49999`. A synchronous flush finishes that suffix before the first loop turn; a slow runner only delays the turn. Drain completeness is still checked with the existing 25 s snapshot wait.

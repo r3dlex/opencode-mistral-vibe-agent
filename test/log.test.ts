@@ -445,17 +445,23 @@ describe("the buffered flush", () => {
   test("a burst of log lines does not stall the shared event loop", async () => {
     const directory = own()
     const log = new LogFile({ directory, write: () => {}, flush: "buffered" })
-    const bound = 400
-    const start = performance.now()
-    let firedAt = -1
-    setTimeout(() => {
-      firedAt = performance.now()
-    }, 50)
+    let liveWhenLoopRan = ""
+    const loopTurn = new Promise<void>((resolve, reject) => {
+      const safety = setTimeout(() => {
+        reject(new Error("the shared event loop did not run after the buffered burst"))
+      }, 10_000)
+      setImmediate(() => {
+        clearTimeout(safety)
+        const path = join(directory, LOG_FILE)
+        liveWhenLoopRan = existsSync(path) ? linesOf(path).join("\n") : ""
+        resolve()
+      })
+    })
     for (let index = 0; index < 50_000; index += 1) {
       log.line(`[r3dlex-mistral-acp] turn.queued burst-${index}`)
     }
-    await new Promise((resolve) => setTimeout(resolve, bound))
-    expect(firedAt - start).toBeLessThan(bound)
+    await loopTurn
+    expect(liveWhenLoopRan.endsWith("burst-49999")).toBe(false)
     const deadline = Date.now() + 25_000
     let previous = ""
     let live: string[] = []
