@@ -495,6 +495,11 @@ interface Refusal {
   readonly exit?: boolean
 }
 
+export interface AccountReadHold {
+  readonly read: number
+  readonly gate: string
+}
+
 interface Script {
   /**
    * `entryLevels` is what the model's catalogue entry carries when it differs from the
@@ -533,7 +538,7 @@ interface Script {
     readonly process?: number
     readonly gate?: string
   }>
-  readonly holdAccountReads?: ReadonlyArray<{ readonly read: number; readonly gate: string }>
+  readonly holdAccountReads?: ReadonlyArray<AccountReadHold>
   readonly elicitOnAccountRead?: number
   /**
    * Refuse one command line, every time, before the runtime's handler runs — as a session whose
@@ -610,6 +615,7 @@ interface Script {
    * that echoes at once, so a later turn can be held while the earlier ones run.
    */
   readonly echoGate?: string | ReadonlyArray<string | null>
+  readonly exitBeforeEchoTurn?: number
   /**
    * A turn a crash left running, as the runtime still reports it after `session/load`:
    * every prompt is refused with `A turn is already running` and `-32603`, raised before
@@ -736,6 +742,8 @@ interface Script {
   readonly closeOnElicitationReject?: boolean
   readonly turns?: ReadonlyArray<ReadonlyArray<Step>>
 }
+
+export type AccountReading = NonNullable<Script["account"]>
 
 /** The only environment names this file ever records. */
 const LOGGED_ENV = [
@@ -1769,6 +1777,10 @@ async function handle(line: string): Promise<void> {
           const entry: JournalEntry = { sessionId, messageId, text: text ?? "" }
           appendFileSync(journalPath, JSON.stringify(entry) + "\n", "utf8")
           log({ ev: "journal", sessionId, text: entry.text })
+        }
+        if (script.exitBeforeEchoTurn === turn) {
+          log({ ev: "exit", code: 1 })
+          process.exit(1)
         }
         const gate = Array.isArray(script.echoGate) ? script.echoGate[prompt] : script.echoGate
         if (gate !== undefined && gate !== null) {

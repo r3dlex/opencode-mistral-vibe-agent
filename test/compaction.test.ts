@@ -776,6 +776,55 @@ describe("lineage after a host compaction", () => {
     await h.dispose()
   })
 
+  test("a passed reset is re-read before the mirror allowance guard", async () => {
+    const future = "2999-01-01T00:00:00Z"
+    const h = harness(
+      {
+        accountByRead: [
+          allowanceAccount(12.5, future),
+          allowanceAccount(12.5, future),
+          allowanceAccount(12.5, future),
+          allowanceAccount(12.5, future),
+          allowanceAccount(100.4, "2020-01-01T00:00:00Z"),
+          allowanceAccount(3.2, future),
+          allowanceAccount(3.2, future),
+          allowanceAccount(3.2, future),
+        ],
+        turns: [[{ text: "a" }], [{ text: "b" }]],
+      },
+      { allowPayg: false, compaction: false },
+    )
+    await h.drive({ prompt: userPrompt("one") })
+    await compacted(h, said("one"))
+
+    await h.drive({ prompt: conversation(CHECKPOINT, "two") })
+
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
+    expect(h.events.filter((entry) => entry.event === "session.compact.failed")).toHaveLength(0)
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(8)
+    await h.dispose()
+  })
+
+  test("a mode switch during the mirror credential read refuses the outer prompt", async () => {
+    const h = harness(
+      {
+        models: TWO_MODELS,
+        turns: [[{ text: "a" }], [{ text: "b" }]],
+        switchOnAccountReads: [{ read: 4, mode: "auto-approve" }],
+      },
+      { compaction: false },
+    )
+    await h.drive({ prompt: userPrompt("one") })
+    await compacted(h, said("one"))
+
+    const turn = await h.settle({ prompt: conversation(CHECKPOINT, "two") })
+
+    expect(String(turn.error)).toMatch(/mode/)
+    expect(h.prompts()).toHaveLength(1)
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(0)
+    await h.dispose()
+  })
+
   test("a mirror credential refusal costs the mirror, not the outer turn", async () => {
     const h = mirrorCredentialHarness()
     await h.drive({ prompt: userPrompt("one") })
@@ -897,6 +946,31 @@ describe("lineage after a host compaction", () => {
     expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(2)
     expect(h.events.filter((entry) => entry.event === "session.compact.failed")).toHaveLength(2)
     expect(text(turn)).toBe("b")
+    await h.dispose()
+  })
+
+  test("confirm advancing lineage supersedes a planned mirror retry", async () => {
+    const h = harness(
+      {
+        exitBeforeEchoTurn: 1,
+        failCommand: { command: "/compact", message: "compaction is unavailable" },
+        turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]],
+      },
+      { compaction: false },
+    )
+    await h.drive({ prompt: userPrompt("one") })
+    await compacted(h, said("one"))
+    const crashed = await h.settle({ prompt: conversation(CHECKPOINT, "two") })
+    expect(crashed.error).toBeDefined()
+    await waitFor(() => (h.events.some((event) => event.event === "child.exited") ? true : undefined))
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
+
+    const next = await h.settle({ prompt: conversation(CHECKPOINT, "two", "three") })
+
+    expect(next.error).toBeUndefined()
+    expect(h.prompts().filter((prompt) => prompt === "/compact")).toHaveLength(1)
+    expect(h.events.filter((entry) => entry.event === "session.compact.superseded")).toHaveLength(1)
+    expect(h.prompts().at(-1)).toContain("three")
     await h.dispose()
   })
 

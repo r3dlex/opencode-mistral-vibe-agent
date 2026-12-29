@@ -19,6 +19,7 @@ import { VibeLanguageModel } from "../src/model/language-model.ts"
 import { running } from "../src/runtime/process.ts"
 import { register, retire } from "../src/runtime/router.ts"
 import { workspaceTrust } from "../src/acp/client.ts"
+import type { AccountReadHold, AccountReading } from "./fake/agent.ts"
 import {
   HELD_SECOND_TURN,
   MemoryStorage,
@@ -425,7 +426,8 @@ describe("delivery accounting", () => {
         readonly code?: number
         readonly gate?: string
       }>
-      readonly holdAccountReads?: ReadonlyArray<{ readonly read: number; readonly gate: string }>
+      readonly accountByRead?: ReadonlyArray<AccountReading>
+      readonly holdAccountReads?: ReadonlyArray<AccountReadHold>
     } = {},
     options: HarnessOptions = {},
   ) {
@@ -454,6 +456,36 @@ describe("delivery accounting", () => {
     expect(String(second.error)).toMatch(/credential check failed/)
     expect(h.entries("stale-refused")).toHaveLength(1)
     await expectWakeRetried(h, storage)
+    await h.dispose()
+  })
+
+  test("a passed reset is re-read before a resend allowance guard", async () => {
+    const reading = (usagePercentage: number, resetAt: string) => ({
+      status: "ready",
+      plan: { kind: "chat", name: "PRO", title: "Pro" },
+      apiKey: null,
+      budget: { usagePercentage, resetAt, paygEnabled: false },
+    })
+    const { h } = await afterCrash(
+      { refusals: 1 },
+      {
+        accountByRead: [
+          reading(12.5, "2999-01-01T00:00:00Z"),
+          reading(12.5, "2999-01-01T00:00:00Z"),
+          reading(100.4, "2020-01-01T00:00:00Z"),
+          reading(3.2, "2999-01-01T00:00:00Z"),
+          reading(3.2, "2999-01-01T00:00:00Z"),
+        ],
+      },
+      { allowPayg: false, hostTools: [] },
+    )
+
+    const second = await h.settle({ prompt: conversation("one", "two") })
+
+    expect(second.error).toBeUndefined()
+    expect(h.entries("stale-refused")).toHaveLength(2)
+    expect(h.prompts()).toHaveLength(4)
+    expect(h.prompts().at(-1)).toContain("two")
     await h.dispose()
   })
 

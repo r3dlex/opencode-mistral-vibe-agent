@@ -496,6 +496,25 @@ describe("allowPayg: false", () => {
     await h.dispose()
   })
 
+  test("a fresh pre-send reading whose reset day has passed is re-read before the guard", async () => {
+    const h = harness(
+      {
+        accountByRead: [
+          account(12.5, false, FUTURE_RESET),
+          account(100.4, false, PAST_RESET),
+          account(3.2, false, FUTURE_RESET),
+          account(3.2, false, FUTURE_RESET),
+        ],
+        turns: [[{ text: "after the fresh reset" }]],
+      },
+      { allowPayg: false },
+    )
+    await h.drive({ prompt: userPrompt("go") })
+    expect(h.prompts()).toHaveLength(1)
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(4)
+    await h.dispose()
+  })
+
   test("a re-read that cannot be read keeps the old reading and the refusal", async () => {
     const h = harness(
       {

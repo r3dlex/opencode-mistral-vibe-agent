@@ -147,8 +147,9 @@ A row holds ids, counts and hashes, never message text.
 - The new counts replace it at Vibe's first notification that can only follow an accepted prompt. Vibe journals the
   message before it runs anything, so a turn cut off later still leaves a row that says what was delivered.
 - The marker is removed, and the messages are sent again, only when the error proves nothing ran: a request rejected
-  before dispatch (`-32600`, `-32601`, `-32602`) or the stale-turn refusal below. Every other outcome leaves it,
-  including an abort, a crash and any error Vibe can raise inside a turn.
+  before dispatch (`-32600`, `-32601`, `-32602`), the stale-turn refusal below, or a pre-dispatch refusal or
+  abort whose cleanup takes the marker back. An abort, a crash or an error inside a turn after dispatch leaves it for
+  replay confirmation.
 - A row with a marker is reopened with `session/load`, and the replay settles it. Delivery is proven when the replay
   holds one user message more than the marker started from and its last message matches the marker's hash. A marker
   without a hash is matched by recomputing the payload. A command's marker is proven by an unchanged count, because Vibe
@@ -404,10 +405,10 @@ Undos are applied in order:
 - When the compaction request's user messages extend the delivered lineage, everything delivered is behind the
   checkpoint. The next turn delivers any message the checkpoint swallowed before Vibe saw it, then the newer ones. If
   neither exists, it delivers the checkpoint itself.
-- A refused mirror records an independent pending intent with its checkpoint identity and covered `seen` lineage, not
-  one derived from `checkpoint`, `covers`, `compactedSeen` or `compacted`. While that lineage matches and no restart
-  or seed is planned, the next turn retries with a fresh gate; success clears the intent. An accepted prompt that advances
-  the lineage logs `session.compact.superseded` and clears it without a stale send. Dropping the session also clears it.
+- A refused mirror records an independent pending intent with its checkpoint identity and covered `seen` lineage.
+  The intent stands apart from `checkpoint`, `covers`, `compactedSeen` and `compacted`. While that lineage matches and no
+  restart or seed is planned, the next turn retries with a fresh gate; success clears the intent. An accepted prompt that
+  advances the lineage logs `session.compact.superseded` and clears it without a stale send. Dropping the session also clears it.
 - Otherwise the turn seeds from the checkpoint's text and logs why.
 - This is held in memory, so a plugin restart between the compaction and the next turn seeds.
 - The checkpoint ends the journal mapping, so a later fork or undo in that session seeds.
@@ -1004,7 +1005,7 @@ own question form, so there is no second interface.
   earlier main-flow reading and post-mark attestation are additional checks, never substitutes for the wire-send gate.
 - A pre-dispatch refusal proves non-admission: no prompt crosses the wire. Initial and resend cleanup restores the
   identical payload, prior counts, journal covers, committed and pending wakes, and recovery flags, and takes back the
-  marker. A first-send refusal also preserves the seed flag and emits no NOTICE. Take-back is attempted, not guaranteed:
+  marker. A first-send refusal also preserves the seed flag and emits no NOTICE. Take-back can fail:
   a moved, unreadable or unwritable row keeps the marker as unverified for the next prompt's confirmation (§3.1).
   Compact and mirror refusal semantics are in §§3.3 and 3.4.
 

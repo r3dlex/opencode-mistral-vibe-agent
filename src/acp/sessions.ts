@@ -4038,6 +4038,7 @@ export class Sessions {
       this.vibeCompacted(entry)
       this.note("session.compacted", { sessionID: entry.sessionID })
     } catch (error) {
+      if (entry.options === undefined) throw error
       if (entry.options === options) entry.checkedModel = checkedModel
       if (live.fenced.value) throw error
       entry.pendingMirror = { checkpoint, seen }
@@ -4111,7 +4112,15 @@ export class Sessions {
       await this.requireBridge(entry, client, live)
       // A row storage still marks in flight is reconciled against the replay this
       // very load carried, before any setting is written and before anything is sent.
-      if (entry.unverified !== undefined) await this.confirm(entry, plan.all)
+      if (entry.unverified !== undefined) {
+        await this.confirm(entry, plan.all)
+        const pending = entry.pendingMirror
+        if (plan.mirror && pending !== undefined && !sameSeen(pending.seen, entry.seen)) {
+          entry.pendingMirror = undefined
+          this.note("session.compact.superseded", { sessionID: entry.sessionID })
+          plan = { ...plan, mirror: false, mirrorCheckpoint: undefined }
+        }
+      }
       const options = await this.control(client, entry, live, input)
       await this.allowance(client, entry, live, input.model, options)
       // A reading whose reset day has passed belongs to a period that is over (§5): with
@@ -4126,6 +4135,7 @@ export class Sessions {
       this.guard(entry)
       const gate = async (): Promise<void> => {
         await this.allowance(client, entry, live, input.model, options)
+        if (this.options.allowPayg === false && resetPassed(entry.balance)) await this.follow(client, entry, live)
         this.attested(entry, options, input)
         this.guard(entry)
       }
