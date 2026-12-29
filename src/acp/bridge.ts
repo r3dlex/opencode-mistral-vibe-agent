@@ -32,6 +32,8 @@ import { SWEEP_LIMIT } from "../temp.ts"
  * process could read a token that identifies a session it does not own.
  */
 const BRIDGE_TOKEN_ENV = "VIBE_AGENT_BRIDGE_TOKEN"
+const BRIDGE_TOOLS_ENV = "R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS"
+const SPAWN_LIST_MAX_CHARS = 16_000
 
 /** How the bridge is run: a real JS runtime plus the shipped script. */
 export interface BridgeOptions {
@@ -312,7 +314,8 @@ export class Bridge {
    * a `hello` that cannot arrive. Every call therefore adds a fresh public
    * nonce to argv; `bridge.mjs` ignores it, and the token stays in the env.
    */
-  servers(sessionID: string): McpServerEntry[] {
+  servers(sessionID: string, tools: ReadonlyArray<BridgeTool>): McpServerEntry[] {
+    const list = JSON.stringify(tools)
     return [
       {
         name: BRIDGE_SERVER,
@@ -323,7 +326,10 @@ export class Bridge {
           `--session=${sessionID}`,
           `--open=${randomBytes(8).toString("hex")}`,
         ],
-        env: [{ name: BRIDGE_TOKEN_ENV, value: this.tokenFor(sessionID) }],
+        env: [
+          { name: BRIDGE_TOKEN_ENV, value: this.tokenFor(sessionID) },
+          ...(list.length <= SPAWN_LIST_MAX_CHARS ? [{ name: BRIDGE_TOOLS_ENV, value: list }] : []),
+        ],
       },
     ]
   }

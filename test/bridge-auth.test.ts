@@ -112,8 +112,8 @@ describe("bridge authentication", () => {
   test("the descriptor carries a per-session token, with the token only in env", async () => {
     const { bridge, stop } = await started()
     try {
-      const first = bridge.servers("session-a")[0]!
-      const second = bridge.servers("session-a")[0]!
+      const first = bridge.servers("session-a", [])[0]!
+      const second = bridge.servers("session-a", [])[0]!
       expect(tokenOf(first)).toMatch(/^[0-9a-f]{64}$/)
       expect(tokenOf(second)).toBe(tokenOf(first))
       // Vibe keys its MCP descriptor cache on the command and argv, not on env values:
@@ -159,7 +159,7 @@ describe("bridge authentication", () => {
   test.skip("RESIDUAL ticket-03: a same-uid thief who steals the token from the environment is refused", async () => {
     const { bridge, heard, stop } = await started()
     try {
-      const entry = bridge.servers("session-a")[0]!
+      const entry = bridge.servers("session-a", [])[0]!
       const stolen = tokenOf(entry)!
       const thief = open(bridge.path)
       await new Promise<void>((resolve) => thief.socket.on("connect", () => resolve()))
