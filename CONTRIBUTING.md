@@ -38,15 +38,14 @@ bun run check       # lint, dup, knip, then typecheck and test - the whole gate
 
 Run `bun run check` before you push. CI runs `bun run lint`, `bun run dup` and `bun run knip` on Ubuntu, then
 `bun run verify` (`typecheck` then `test`) on Ubuntu for every change that reaches the gate. Windows runs the same
-`verify` on pushes to `main`, on the nightly schedule, on manual dispatch, and on a pull request that touches a
-platform-sensitive path (`.github/workflows/ci.yml`). The three checks before `verify` share the docs-only condition; if one
+`verify` on pushes to `main`, on the nightly schedule, on manual dispatch, and on every pull request that is not
+documentation only (`.github/workflows/ci.yml`). The three checks before `verify` share the docs-only condition; if one
 fails the other two still report and the job fails overall.
 
-A pull request that touches only `*.md`, `docs/` or `LICENSE` skips the build and still reports both
-`Verify (...)` checks. A pull request that misses every platform-sensitive path still reports
-`Verify (windows-latest)` after skipping the Windows suite. The fast path keeps the same bar for anything that can
-reach the Ubuntu gate: source, tests, fixtures, configuration, the lockfile and the workflows all run it. There is no
-separate Markdown linter; documentation is reviewed by reading.
+A pull request that touches only documentation (`*.md`, `docs/`, `LICENSE`, `wiki/`, `CHANGELOG`) skips the build and
+still reports both `Verify (...)` checks. Any other path runs the Windows suite. The fast path keeps the same bar for
+anything that can reach the Ubuntu gate: source, tests, fixtures, configuration, the lockfile and the workflows all
+run it. There is no separate Markdown linter; documentation is reviewed by reading.
 
 `lint` has two classes of rule. Rules the code already satisfies are errors and fail the run; rules with a recorded
 backlog are warnings that must not grow. `dup` compares against a committed baseline, so only new duplication fails.
@@ -145,7 +144,8 @@ Two rules carry most of the design and are not negotiable by refactoring:
 - Comments explain what the code does and why the constraint exists. They do not narrate the change or the review.
 - Keep the provider's surface small. There is no second permission engine, no agent harness, no dormant flags.
 - Windows is a first-class platform here, not an afterthought: test changes to process handling on both platforms if
-  you can, and let CI catch it if you cannot.
+  you can. CI runs the Windows suite on `main`, nightly, dispatch, and every pull request that is not documentation
+  only, so a process-handling change on a pull request is still checked on Windows.
 - Branches are human-facing (`docs/…`, `feat/…`, `fix/…`), commits are conventional and one concern each.
 - A change users can notice gets a `CHANGELOG.md` entry under `[Unreleased]`. Start with what they will see and link the
   issue or pull request. Readers are technical, so give the cause, the affected platforms and versions, and the setting

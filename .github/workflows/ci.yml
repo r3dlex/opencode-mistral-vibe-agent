@@ -6,7 +6,7 @@ on:
   # "Verify (ubuntu-latest)" and "Verify (windows-latest)" stay the reported check
   # names, so every pull request still produces both. Linux runs the suite on every
   # change that can reach the gate. Windows runs the suite on main, nightly,
-  # dispatch, and a pull request that touches a platform-sensitive path.
+  # dispatch, and every pull request that is not documentation only.
   push:
     branches: [main]
   pull_request:
@@ -115,7 +115,7 @@ jobs:
           fi
 
           changed="$(git diff --name-only "$BASE_SHA...HEAD")"
-          reaching="$(printf '%s\n' "$changed" | grep -Ev '\.md$|^docs/|^LICENSE$' || true)"
+          reaching="$(printf '%s\n' "$changed" | grep -Ev '\.md$|^docs/|^LICENSE$|^wiki/|^CHANGELOG$' || true)"
           if [ -z "$reaching" ]; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
             echo "windows_suite=false" >> "$GITHUB_OUTPUT"
@@ -124,16 +124,9 @@ jobs:
           fi
 
           echo "docs_only=false" >> "$GITHUB_OUTPUT"
-          sensitive="$(printf '%s\n' "$reaching" | grep -E '^(src/runtime/|src/acp/|src/log\.ts$|src/catalog\.ts$|src/plugin\.ts$|src/config\.ts$|src/bridge\.mjs$|src/model/instructions\.ts$|test/|scripts/|rust/|\.github/|package\.json$|bun\.lock$|bunfig\.toml$|tsconfig\.json$)' || true)"
-          if [ -n "$sensitive" ]; then
-            echo "windows_suite=true" >> "$GITHUB_OUTPUT"
-            echo "The change reaches the Windows suite:"
-            printf '%s\n' "$sensitive"
-          else
-            echo "windows_suite=false" >> "$GITHUB_OUTPUT"
-            echo "No platform-sensitive path changed: the Windows suite is skipped."
-            printf '%s\n' "$reaching"
-          fi
+          echo "windows_suite=true" >> "$GITHUB_OUTPUT"
+          echo "The change reaches the Windows suite:"
+          printf '%s\n' "$reaching"
 
       - name: Setup Bun
         if: steps.scope.outputs.windows_suite == 'true'
