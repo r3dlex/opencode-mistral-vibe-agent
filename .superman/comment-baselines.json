@@ -12,7 +12,7 @@
     }
   ],
   "counts": {
-    ".github/workflows/ci.yml": 13,
+    ".github/workflows/ci.yml": 11,
     ".github/workflows/publish-npm.yml": 15,
     ".oxlintrc.json": 3,
     "knip.jsonc": 18,
