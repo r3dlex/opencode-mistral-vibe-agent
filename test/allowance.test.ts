@@ -183,20 +183,34 @@ describe("A3 the gate runs before any prompt", () => {
       models: TWO_MODELS,
       turns: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]],
     })
-    // The gate's own decisions, which the wire count cannot separate from the follow read
-    // every turn makes afterwards (§5).
+    // Each turn has the main-flow gate and the fresh post-mark gate. The follow read
+    // afterwards does not emit a checked event (§5).
     const checks = (): number => h.events.filter((event) => event.event === "allowance.checked").length
     await settleTurn(h.sessions, { prompt: userPrompt("one") })
-    expect(checks()).toBe(1)
-    // A later turn on the same model re-runs the gate: the credential may have expired
-    await settleTurn(h.sessions, { prompt: conversation("one", "two") })
     expect(checks()).toBe(2)
-    // An effective model change also re-reads it.
+    // A later turn on the same model re-runs both gates: the credential may have expired
+    await settleTurn(h.sessions, { prompt: conversation("one", "two") })
+    expect(checks()).toBe(4)
+    // An effective model change also re-reads them.
     await settleTurn(h.sessions, { prompt: conversation("one", "two", "three"), model: "other" })
-    expect(checks()).toBe(3)
-    // One gate read and one follow read per turn: the allowance is read before the prompt
+    expect(checks()).toBe(6)
+    // Two gate reads and one follow read per turn: the allowance is read before the prompt
     // and again after the turn that spent it.
-    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(6)
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(9)
+    await h.dispose()
+  })
+
+  test("a fresh credential read immediately before the first send refuses without a prompt", async () => {
+    const h = harness({
+      failAccountReads: [{ read: 1, message: "account expired before dispatch" }],
+      turns: [[{ text: "must not run" }]],
+    })
+    const result = await h.settle({ prompt: userPrompt("go") })
+
+    expect(h.prompts()).toHaveLength(0)
+    expect(result.error).toBeInstanceOf(Refused)
+    expect(refusalText(result)).toMatch(/credential check failed/)
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(2)
     await h.dispose()
   })
 })
@@ -212,15 +226,15 @@ describe("the two reads are independent", () => {
     const result = await h.settle({ prompt: userPrompt("go") })
 
     expect(result.error).toBeUndefined()
-    // The order the runtime reads them in is unchanged: identity first, then account. The
-    // turn's own follow read comes after the prompt it belongs to, never between them.
+    // Each gate reads identity first, then account. The turn's own follow read comes
+    // after the prompt it belongs to, never between the two gates.
     const reads = h
       .entries("recv")
       .map((entry) => String(entry.method))
       .filter((method) => method === "_identity/read" || method === "_account/read")
-    expect(reads).toEqual(["_identity/read", "_account/read", "_account/read"])
-    // The first answer waited for the second request, never for its own hold to expire.
-    expect(h.entries("identity-released")).toHaveLength(1)
+    expect(reads).toEqual(["_identity/read", "_account/read", "_identity/read", "_account/read", "_account/read"])
+    // The held answers were released by account requests, never by their own timeout.
+    expect(h.entries("identity-released")).toHaveLength(2)
     expect(h.entries("identity-hold-timeout")).toHaveLength(0)
     expect(h.prompts()).toHaveLength(1)
     await h.dispose()
@@ -311,11 +325,11 @@ describe("the allowance the account reports", () => {
 
   test("the turn that crosses the allowance is noticed once, and the period is not repeated", async () => {
     const h = harness({
-      accountByRead: [account(97.5, true, RESET), account(100.4, true, RESET), account(131, true, RESET)],
+      accountByRead: [account(97.5, true, RESET), account(97.5, true, RESET), account(100.4, true, RESET), account(131, true, RESET)],
       turns: [[{ text: "a" }], [{ text: "b" }]],
     })
     await settleTurn(h.sessions, { prompt: userPrompt("one") })
-    // The gate read headroom, and the read after that turn is the first to see it spent.
+    // Both pre-send gates read headroom, and the read after that turn is the first to see it spent.
     expect(h.notified).toEqual([{ level: "warning", message: SPENT_NOTICE }])
 
     // A later turn of the same period spends more of it, and is not news again.
@@ -327,7 +341,7 @@ describe("the allowance the account reports", () => {
   test("a new allowance period is noticed again", async () => {
     const LATER = "2027-01-01T00:00:00Z"
     const h = harness({
-      accountByRead: [account(100.4, true, RESET), account(100.4, true, RESET), account(100.4, true, LATER)],
+      accountByRead: [account(100.4, true, RESET), account(100.4, true, RESET), account(100.4, true, RESET), account(100.4, true, LATER)],
       turns: [[{ text: "a" }], [{ text: "b" }]],
     })
     await settleTurn(h.sessions, { prompt: userPrompt("one") })
@@ -419,11 +433,14 @@ describe("allowPayg: false", () => {
 
   test("the turn that crosses 100% runs, and the next one is refused", async () => {
     // The reading that shows it arrived after the turn that crossed it, so one turn can still
-    // run on a spent allowance. That is the setting's documented cost, not a race to close.
-    // A reset day still ahead, so the period is the one still running: the scenario is
-    // date-independent, and no re-read of a passed reset day steps in between the two reads.
+    // run on a spent allowance. Both pre-send gates read headroom; the follow read sees the
+    // crossing. That is the setting's documented cost, not a race to close. A reset day still
+    // ahead keeps the scenario date-independent.
     const h = harness(
-      { accountByRead: [account(99.9, false, FUTURE_RESET), account(100.4, false, FUTURE_RESET)], turns: [[{ text: "a" }]] },
+      {
+        accountByRead: [account(99.9, false, FUTURE_RESET), account(99.9, false, FUTURE_RESET), account(100.4, false, FUTURE_RESET)],
+        turns: [[{ text: "a" }]],
+      },
       { allowPayg: false },
     )
     const second = await secondTurnAfterFirstPasses(h)
@@ -474,8 +491,27 @@ describe("allowPayg: false", () => {
     expect(result.error).toBeUndefined()
     expect(h.prompts()).toHaveLength(1)
     expect(h.notified).toEqual([])
-    // The gate's read, the re-read before the guard, and the turn's own follow read.
-    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(3)
+    // The gate's read, the reset re-read, the fresh pre-send gate, and the follow read.
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(4)
+    await h.dispose()
+  })
+
+  test("a fresh pre-send reading whose reset day has passed is re-read before the guard", async () => {
+    const h = harness(
+      {
+        accountByRead: [
+          account(12.5, false, FUTURE_RESET),
+          account(100.4, false, PAST_RESET),
+          account(3.2, false, FUTURE_RESET),
+          account(3.2, false, FUTURE_RESET),
+        ],
+        turns: [[{ text: "after the fresh reset" }]],
+      },
+      { allowPayg: false },
+    )
+    await h.drive({ prompt: userPrompt("go") })
+    expect(h.prompts()).toHaveLength(1)
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(4)
     await h.dispose()
   })
 
@@ -501,7 +537,7 @@ describe("a stale account check after the gate passed", () => {
   test("an account that becomes unavailable after the gate is re-checked on the next turn", async () => {
     const ready = account(12.5, false, FUTURE_RESET)
     const unavailable = { ...CHAT, status: "unavailable", budget: budget(12.5, false, FUTURE_RESET) }
-    const h = harness({ accountByRead: [ready, unavailable], turns: TWO_TURNS })
+    const h = harness({ accountByRead: [ready, ready, unavailable], turns: TWO_TURNS })
     const second = await secondTurnAfterFirstPasses(h)
     expect(second.error).toBeInstanceOf(Refused)
     expect(refusalText(second)).toMatch(/account status/)
@@ -512,9 +548,9 @@ describe("a stale account check after the gate passed", () => {
   test("a follow read that fails with a credential error clears the gate for the next turn", async () => {
     const h = harness({
       failAccountReads: [
-        { read: 1, message: "missing api key" },
         { read: 2, message: "missing api key" },
         { read: 3, message: "missing api key" },
+        { read: 4, message: "missing api key" },
       ],
       turns: TWO_TURNS,
     })
@@ -526,7 +562,7 @@ describe("a stale account check after the gate passed", () => {
 
   test("a credential that expires between turns is caught by the next turn's gate", async () => {
     const h = harness({
-      failAccountReads: [{ read: 2, message: "missing api key" }],
+      failAccountReads: [{ read: 3, message: "missing api key" }],
       turns: TWO_TURNS,
     })
     const second = await secondTurnAfterFirstPasses(h)
@@ -539,8 +575,8 @@ describe("a stale account check after the gate passed", () => {
     const h = harness({ turns: TWO_TURNS })
     await h.settle({ prompt: userPrompt("one") })
     await settleTurn(h.sessions, { prompt: conversation("one", "two") })
-    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(4)
-    expect(h.events.filter((event) => event.event === "allowance.checked")).toHaveLength(2)
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(6)
+    expect(h.events.filter((event) => event.event === "allowance.checked")).toHaveLength(4)
     await h.dispose()
   })
 })

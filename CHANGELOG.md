@@ -25,6 +25,12 @@ All notable changes to this project are documented here. The format follows
   choice again, up to four more times within about a second. A `config.toml` that stays unwritable, such as a read-only
   one, is refused as before.
 
+- **Credential and settings checks now guard every prompt dispatch (#33).** Initial, resent, compacted and mirrored
+  prompts re-check identity, account, effective model/mode/thinking and allowance immediately before sending. With
+  `allowPayg: false`, a reading whose reset day passed is refreshed before refusal. Refused attempts restore prior
+  delivery state, and a mirror retry is discarded when confirmation advances the lineage. These checks add ACP reads
+  before each send.
+
 ## [0.5.3] — 2026-12-25
 
 ### Added

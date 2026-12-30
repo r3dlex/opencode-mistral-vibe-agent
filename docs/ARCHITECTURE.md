@@ -147,8 +147,9 @@ A row holds ids, counts and hashes, never message text.
 - The new counts replace it at Vibe's first notification that can only follow an accepted prompt. Vibe journals the
   message before it runs anything, so a turn cut off later still leaves a row that says what was delivered.
 - The marker is removed, and the messages are sent again, only when the error proves nothing ran: a request rejected
-  before dispatch (`-32600`, `-32601`, `-32602`) or the stale-turn refusal below. Every other outcome leaves it,
-  including an abort, a crash and any error Vibe can raise inside a turn.
+  before dispatch (`-32600`, `-32601`, `-32602`), the stale-turn refusal below, or a pre-dispatch refusal or
+  abort whose cleanup takes the marker back. An abort, a crash or an error inside a turn after dispatch leaves it for
+  replay confirmation.
 - A row with a marker is reopened with `session/load`, and the replay settles it. Delivery is proven when the replay
   holds one user message more than the marker started from and its last message matches the marker's hash. A marker
   without a hash is matched by recomputing the payload. A command's marker is proven by an unchanged count, because Vibe
@@ -214,6 +215,8 @@ running.
 - On Windows, Vibe cannot replace `config.toml` while another process uses it. A write refused with
   `cannot write config file` is sent up to four more times, after 50, 100, 200 and 400 ms. Discovery does the same. Any
   other rejection is refused at once, and a stopped turn sends no further write.
+- Immediately before every prompt dispatch, the effective model, mode and thinking level are attested against the latest
+  options. A switch during the credential reads refuses that dispatch; compaction attests its stored session snapshot (§5).
 
 #### What a prompt carries
 
@@ -295,6 +298,11 @@ The `compaction` hook answers before OpenCode builds a model request:
 - It sends `/compact` to the Vibe session and returns Vibe's summary, which OpenCode stores as its checkpoint. The
   summary is read from the completed `tool_call_update` that carries the id its start update announced. A retired child
   is started and its session reopened first.
+- Immediately before that send, a fresh identity/account, settings and allowance gate runs against the stored effective
+  options; compaction has no turn `Live` or host model input. A refusal returns `failed` with the refusal as detail and
+  leaves the prior capture and held summary unchanged.
+- An abort during that gate, or after it but before dispatch, answers `interrupted` without `session/cancel` or
+  `/compact`. Only an abort after dispatch cancels; setup restores the prior capture.
 - It records what the checkpoint covered, so the same Vibe session continues afterwards (§3.4).
 - A running or queued turn, an undo still owed, a failed or interrupted `/compact`, one without text, and a runtime
   whose version did not parse get a deterministic fallback instead: the first ask, the latest asks and any earlier
@@ -311,8 +319,14 @@ plugin keeps the last summary with the messages it covered:
 - A request whose history is already the checkpoint is answered from its own text.
 
 A checkpoint the hook did not serve through Vibe is mirrored on the next turn: `/compact` is sent once before the
-prompt, while Vibe still holds the history the checkpoint describes. If Vibe refuses it, the turn after that tries
-again.
+prompt, while Vibe still holds the history the checkpoint describes. Every mirror attempt runs its own fresh gate
+immediately before that send (§5). A refusal leaves `mirrored` unchanged and records an independent pending intent
+(§3.4). Credential and allowance refusals are swallowed. The outer turn continues to its own mark, fresh gate and
+prompt when its own attestation passes. When the refusal left the effective options unavailable or changed, the outer
+turn still writes its mark; its post-mark attestation refuses dispatch and pre-dispatch cleanup takes the mark back.
+A fence propagates immediately
+and leaves retry intent unrecorded. A later turn reopens and re-applies the settings before retrying that intent.
+Lineage reconciliation remains independent (§3.4).
 
 #### Vibe compacts by itself
 
@@ -396,6 +410,11 @@ Undos are applied in order:
 - When the compaction request's user messages extend the delivered lineage, everything delivered is behind the
   checkpoint. The next turn delivers any message the checkpoint swallowed before Vibe saw it, then the newer ones. If
   neither exists, it delivers the checkpoint itself.
+- A credential, allowance or attestation refusal records an independent pending intent with its checkpoint identity
+  and covered `seen` lineage. A fence propagates without recording that intent. The intent stands apart from
+  `checkpoint`, `covers`, `compactedSeen` and `compacted`. While that lineage matches and no
+  restart or seed is planned, the next turn retries with a fresh gate; success clears the intent. An accepted prompt that
+  advances the lineage logs `session.compact.superseded` and clears it without a stale send. Dropping the session also clears it.
 - Otherwise the turn seeds from the checkpoint's text and logs why.
 - This is held in memory, so a plugin restart between the compaction and the next turn seeds.
 - The checkpoint ends the journal mapping, so a later fork or undo in that session seeds.
@@ -983,7 +1002,7 @@ own question form, so there is no second interface.
 
 - Authentication stays in Vibe. The plugin never reads, stores or forwards a credential, identifies itself honestly to
   Vibe, and has no paid-API fallback.
-- Before every prompt, the plugin reads `identity/read` and `account/read`. Everything here must hold, and
+- Before every prompt, the plugin reads `_identity/read` and `_account/read`. Everything here must hold, and
   anything missing, malformed or unknown refuses the prompt. No earlier check is reused: the credential may have
   expired since the last turn.
   - the identity has an id;
@@ -992,18 +1011,27 @@ own question form, so there is no second interface.
   - the API key view is absent or has the scope `vibe`;
   - the budget view has a `paygEnabled` that is a literal boolean.
 - A workspace or organisation in the identity is not a refusal, because personal accounts report them too.
+- Those reads, model/mode/thinking attestation and the allowance guard run immediately before every `client.prompt`:
+  the initial dispatch after its marker and post-mark attestation, every stale-turn resend, compact and mirror. The
+  earlier main-flow reading and post-mark attestation supplement the wire-send gate.
+- A pre-dispatch refusal proves non-admission: no prompt crosses the wire. Initial and resend cleanup restores the
+  identical payload, prior counts, journal covers, committed and pending wakes, and recovery flags, and takes back the
+  marker. A first-send refusal also preserves the seed flag and emits no NOTICE. Take-back can fail:
+  a moved, unreadable or unwritable row keeps the marker as unverified for the next prompt's confirmation (§3.1).
+  Compact and mirror refusal semantics are in §§3.3 and 3.4.
 
 #### Allowance
 
 - `paygEnabled` is followed, not refused: a top-up the owner switched on is billed by Mistral once the subscription
   allowance is spent.
-- `budget.usagePercentage` and `budget.resetAt` are read again after every answered turn. The first reading at or past
-  100% with the top-up on raises one notice per allowance period. Without a reset date, it is raised once per plugin
-  generation.
-- `allowPayg: false` refuses a turn while the last reading is at or past 100%, and names the setting and the reset day.
-  A reading whose reset day has passed is refreshed first, and if that fails the refusal stands.
-- That reading comes from the end of the previous turn, so one turn per period can cross the limit. The setting is
-  documented as an early refusal, not a guarantee.
+- `budget.usagePercentage` and `budget.resetAt` are read before every dispatch and again after every answered
+  turn. The first reading at or past 100% with the top-up on raises one notice per allowance period. Without a reset
+  date, it is raised once per plugin generation.
+- `allowPayg: false` refuses a dispatch while its fresh reading is at or past 100%, and names the setting and the reset
+  day. A reading whose reset day has passed is refreshed first, including before compact, and if that fails the refusal
+  stands.
+- The post-turn reading updates the next guard, and a turn can cross the limit while it runs. The setting provides an
+  early refusal, and the runtime enforces the limit during the turn.
 - With the top-up off, Mistral refuses an exhausted turn itself. The plugin replaces `You're out of Vibe allowance.`
   with a sentence that names the dashboard switch and the reset day. It matches the sentence because the plain rate
   limit has the same code, `-31001`.
