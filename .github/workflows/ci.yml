@@ -21,6 +21,7 @@ concurrency:
 
 env:
   BUN_VERSION: 1.3.14
+  RUSTUP_TOOLCHAIN: 1.101.0
 
 jobs:
   verify-linux:
@@ -47,6 +48,11 @@ jobs:
           # else — source, tests, fixtures, tsconfig, package.json, the lockfile, these
           # workflows — runs the gate.
           changed="$(git diff --name-only "$BASE_SHA...HEAD")"
+          rust_changed=false
+          if printf '%s\n' "$changed" | grep -Eq '^(rust/|\.github/workflows/ci\.yml$|\.github/workflows/rust-core-check\.sh$|test/fixtures/redaction-vectors\.tsv$|test/redact-golden\.test\.ts$)'; then
+            rust_changed=true
+          fi
+          echo "rust_changed=$rust_changed" >> "$GITHUB_OUTPUT"
           reaching="$(printf '%s\n' "$changed" | grep -Ev '\.md$|^docs/|^LICENSE$|^wiki/|^CHANGELOG$' || true)"
           if [ -n "$reaching" ]; then
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
@@ -93,6 +99,16 @@ jobs:
         if: steps.scope.outputs.docs_only != 'true'
         run: bun run verify
 
+      - name: Add Rust fmt and clippy components
+        if: steps.scope.outputs.rust_changed != 'false'
+        shell: bash
+        run: rustup component add rustfmt clippy
+
+      - name: Rust core fmt, clippy, and test
+        if: steps.scope.outputs.rust_changed != 'false'
+        shell: bash
+        run: bash .github/workflows/rust-core-check.sh
+
   verify-windows:
     name: Verify (windows-latest)
     runs-on: windows-latest
@@ -112,11 +128,17 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
             echo "windows_suite=true" >> "$GITHUB_OUTPUT"
+            echo "rust_changed=true" >> "$GITHUB_OUTPUT"
             echo "Windows runs the suite for ${{ github.event_name }}."
             exit 0
           fi
 
           changed="$(git diff --name-only "$BASE_SHA...HEAD")"
+          rust_changed=false
+          if printf '%s\n' "$changed" | grep -Eq '^(rust/|\.github/workflows/ci\.yml$|\.github/workflows/rust-core-check\.sh$|test/fixtures/redaction-vectors\.tsv$|test/redact-golden\.test\.ts$)'; then
+            rust_changed=true
+          fi
+          echo "rust_changed=$rust_changed" >> "$GITHUB_OUTPUT"
           reaching="$(printf '%s\n' "$changed" | grep -Ev '\.md$|^docs/|^LICENSE$|^wiki/|^CHANGELOG$' || true)"
           if [ -z "$reaching" ]; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
@@ -143,3 +165,13 @@ jobs:
       - name: Type check and test
         if: steps.scope.outputs.windows_suite == 'true'
         run: bun run verify
+
+      - name: Add Rust fmt and clippy components
+        if: steps.scope.outputs.rust_changed != 'false'
+        shell: bash
+        run: rustup component add rustfmt clippy
+
+      - name: Rust core fmt, clippy, and test
+        if: steps.scope.outputs.rust_changed != 'false'
+        shell: bash
+        run: bash .github/workflows/rust-core-check.sh
