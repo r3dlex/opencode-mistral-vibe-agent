@@ -354,6 +354,26 @@ describe("the turn after a retirement", () => {
     await h.dispose()
   })
 
+  test("the reopen declares and serves the precomputed per-session tool list", async () => {
+    const h = harness(
+      { turns: [[{ text: "one" }], [{ text: "two" }]] },
+      { hostTools: ["subagent"], idleTimeoutMs: 200 },
+    )
+    const second = await afterRetirement(h)
+    expect(second.error).toBeUndefined()
+    const loaded = h.entries("recv").find((entry) => entry.method === "session/load")
+    expect(loaded?.mcpServers).toMatchObject([
+      {
+        env: expect.arrayContaining([
+          { name: "R3DLEX_MISTRAL_ACP_BRIDGE_TOOLS", value: expect.stringContaining("subagent") },
+        ]),
+      },
+    ])
+    expect(await waitFor(() => (h.entries("mcp-tools").length >= 2 ? true : undefined), WAIT)).toBe(true)
+    expect(h.entries("mcp-tools")[1]!.tools).toEqual(["subagent"])
+    await h.dispose()
+  })
+
   test("a reopen that fails is seeded afresh with one warning, never refused", async () => {
     const h = harness(
       { load: { error: "session not found" }, turns: [[{ text: "one" }], [{ text: "two" }]] },

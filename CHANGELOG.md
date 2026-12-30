@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The host-tool bridge answers `tools/list` from the session's precomputed list immediately.** The list travels in the bridge declaration environment rather than waiting for the pipe hello; an absent or unreadable list still fails explicitly instead of becoming an empty tool list.
 - **A message is no longer refused at the first failed save of the model choice (#98).** Every `vibe-acp` process shares
   `config.toml`, and on Windows Vibe cannot replace it while another process is using it. The plugin now sends the
   choice again, up to four more times within about a second. A `config.toml` that stays unwritable, such as a read-only

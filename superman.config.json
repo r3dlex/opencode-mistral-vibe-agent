@@ -221,6 +221,10 @@
         },
         "json": {
           "kind": "builtin"
+        },
+        "rust": {
+          "status": "n/a",
+          "reason": "no external Rust comment source with a canary exists yet; the ticket slice's rust/** .rs sources carry no prose comments under the AGENTS.md Superman rule (grep run on the ticket worktree at origin/main c31a020 with the .rs files staged, not on this spec head, which holds only rust/core/.gitignore under rust/**; evidence line in the ticket-07 work log); an external source is a follow-up spec decision recorded in .scratch/opencode-vibe-agent-rust/spec.md"
         }
       }
     }
