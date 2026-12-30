@@ -4851,6 +4851,74 @@ describe("the context a turn reports", () => {
     expect(usage.outputTokens.total).toBe(7)
     await done()
   })
+
+  const failedBracket = [
+    {
+      name: "a failed bracket with a cache read delta below the lower bound reports the delta as the read",
+      cachedTokens: 90,
+      used: 220,
+      input: { total: 180, noCache: 110, cacheRead: 70 },
+    },
+    {
+      name: "a failed bracket with a cache read delta above the lower bound clamps the read to the bound",
+      cachedTokens: 300,
+      used: 220,
+      input: { total: 180, noCache: 0, cacheRead: 180 },
+    },
+    {
+      name: "a `used` reset to zero reports no prompt or cache read despite a cache read delta",
+      cachedTokens: 90,
+      used: 0,
+      input: { total: undefined, noCache: undefined, cacheRead: undefined },
+    },
+  ]
+  for (const entry of failedBracket) {
+    test(entry.name, async () => {
+      const { usage, done } = await reading({
+        usages: [{ inputTokens: 300, outputTokens: 30 }],
+        turns: [
+          [
+            { usage: { promptTokens: 110, completionTokens: 10, cachedTokens: 20, used: 120 } },
+            {
+              usage: {
+                promptTokens: 330,
+                completionTokens: 40,
+                cachedTokens: entry.cachedTokens,
+                used: entry.used,
+              },
+            },
+            { text: "a" },
+          ],
+        ],
+      })
+      expect(usage.inputTokens).toStrictEqual({ ...entry.input, cacheWrite: undefined })
+      expect(usage.outputTokens.total).toBe(40)
+      await done()
+    })
+  }
+
+  test("an unknown turn output reports no prompt or cache read despite a cache read delta", async () => {
+    const storage = await savedRow()
+    const { usage, done } = await reading(
+      {
+        load: { omitCounters: true },
+        usages: [{ inputTokens: 250, outputTokens: 25 }],
+        turns: [
+          [
+            { usage: { promptTokens: 100, completionTokens: 10, cachedTokens: 30, used: 110 } },
+            { usage: { promptTokens: 260, completionTokens: 30, cachedTokens: 80, used: 200 } },
+            { text: "b" },
+          ],
+        ],
+      },
+      { prompt: conversation("one", "two"), storage },
+    )
+    expect(usage.inputTokens.total).toBeUndefined()
+    expect(usage.inputTokens.noCache).toBeUndefined()
+    expect(usage.inputTokens.cacheRead).toBeUndefined()
+    expect(usage.outputTokens.total).toBe(25)
+    await done()
+  })
 })
 
 // §3.6: what a session spent is added up from the runtime's own cumulative charge, and only
