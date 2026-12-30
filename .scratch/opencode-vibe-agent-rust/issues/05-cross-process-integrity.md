@@ -2,7 +2,9 @@
 
 **Blocked by:** none
 
-**Status:** blocked — discovery restore and marker conditional-write/lock slices need a spec-flow contract decision.
+**Status:** blocked
+
+Status explanation: discovery restore and marker conditional-write/lock slices need a spec-flow contract decision.
 
 **Kind:** behavior
 
