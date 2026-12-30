@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   AGENT_HEADER,
@@ -86,5 +87,17 @@ describe("the bundled skill", () => {
   test("it ships under the r3dlex-mistral-acp-host-tools id, not the upstream one", () => {
     expect(SKILL_URL.pathname.endsWith("skills/r3dlex-mistral-acp-host-tools/SKILL.md")).toBe(true)
     expect(SKILL_URL.pathname.endsWith("skills/vibe-agent-host-tools/SKILL.md")).toBe(false)
+  })
+})
+
+describe("the process-wide symbol keys", () => {
+  test("they are spelled exactly in this plugin's own namespace", () => {
+    const processSource = readFileSync(join(import.meta.dir, "../src/runtime/process.ts"), "utf-8")
+    const routerSource = readFileSync(join(import.meta.dir, "../src/runtime/router.ts"), "utf-8")
+    expect(processSource).toContain('Symbol.for("opencode.r3dlex-mistral-acp.children")')
+    expect(processSource).toContain('Symbol.for("opencode.r3dlex-mistral-acp.settled")')
+    expect(routerSource).toContain('Symbol.for("opencode.r3dlex-mistral-acp.generations")')
+    expect(processSource).not.toContain("opencode.vibe-agent")
+    expect(routerSource).not.toContain("opencode.vibe-agent")
   })
 })
