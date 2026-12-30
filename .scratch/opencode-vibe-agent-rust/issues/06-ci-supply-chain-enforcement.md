@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** blocked — native Archgate binary provenance remains open.
+**Status:** blocked
 
 **Kind:** refactor
 

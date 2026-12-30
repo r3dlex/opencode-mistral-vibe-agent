@@ -2,7 +2,9 @@
 
 **Blocked by:** none
 
-**Status:** blocked — live sign-in/allowance and several registration surfaces remain verification debt; the real sign-in run is deferred to the final stress test.
+**Status:** blocked
+
+Status explanation: live sign-in/allowance and several registration surfaces remain verification debt; the real sign-in run is deferred to the final stress test.
 
 **Kind:** behavior
 
