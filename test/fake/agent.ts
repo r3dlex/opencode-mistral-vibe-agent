@@ -495,6 +495,11 @@ interface Refusal {
   readonly exit?: boolean
 }
 
+export interface AccountReadHold {
+  readonly read: number
+  readonly gate: string
+}
+
 interface Script {
   /**
    * `entryLevels` is what the model's catalogue entry carries when it differs from the
@@ -526,7 +531,15 @@ interface Script {
   readonly accountByRead?: ReadonlyArray<NonNullable<Script["account"]>>
   readonly failIdentity?: boolean
   readonly failAccount?: boolean
-  readonly failAccountReads?: ReadonlyArray<{ readonly read: number; readonly message: string; readonly code?: number }>
+  readonly failAccountReads?: ReadonlyArray<{
+    readonly read: number
+    readonly message: string
+    readonly code?: number
+    readonly process?: number
+    readonly gate?: string
+  }>
+  readonly holdAccountReads?: ReadonlyArray<AccountReadHold>
+  readonly elicitOnAccountRead?: number
   /**
    * Refuse one command line, every time, before the runtime's handler runs — as a session whose
    * own state refuses it does. A client that treats a refused command as done is then tellable
@@ -559,6 +572,12 @@ interface Script {
   readonly holdIdentityUntilAccount?: boolean
   /** Switch to this model, pushed unsolicited, before answering `_account/read`. */
   readonly switchOnAccount?: string
+  readonly switchOnAccountReads?: ReadonlyArray<{
+    readonly read: number
+    readonly model?: string
+    readonly mode?: string
+    readonly thinking?: string
+  }>
   readonly onCancel?: "hang" | "answer"
   /**
    * What the process does when stdin closes. The default exits, because a client that
@@ -596,6 +615,7 @@ interface Script {
    * that echoes at once, so a later turn can be held while the earlier ones run.
    */
   readonly echoGate?: string | ReadonlyArray<string | null>
+  readonly exitBeforeEchoTurn?: number
   /**
    * A turn a crash left running, as the runtime still reports it after `session/load`:
    * every prompt is refused with `A turn is already running` and `-32603`, raised before
@@ -616,6 +636,7 @@ interface Script {
      * cancel, so the update lands inside an attempt the client already issued.
      */
     readonly teardownAt?: number
+    readonly teardownOnAccountRead?: number
   }
   readonly usage?: Record<string, number> | null
   /** One `PromptResponse.usage` per prompt, in order; overrides `usage`. */
@@ -699,6 +720,7 @@ interface Script {
    * category rather than by that id (vibe/acp/utils.py:212-224).
    */
   readonly levelId?: string
+  readonly thinkingVisible?: boolean
   /**
    * Put each model's own levels on its model entry (`_meta.thinking_levels`), as Vibe
    * 3.2.0 does (vibe/acp/utils.py:190-208). Absent names them only on the selected
@@ -720,6 +742,9 @@ interface Script {
   readonly closeOnElicitationReject?: boolean
   readonly turns?: ReadonlyArray<ReadonlyArray<Step>>
 }
+
+export type AccountReading = NonNullable<Script["account"]>
+export type AccountReadFailure = NonNullable<Script["failAccountReads"]>[number]
 
 /** The only environment names this file ever records. */
 const LOGGED_ENV = [
@@ -755,11 +780,13 @@ const models = script.models?.length
   : [{ id: "test-model", name: "Test Model", thinking: ["low", "high"] }]
 let currentModel = script.activeModel ?? models[0]!.id
 let currentThinking = models.find((model) => model.id === currentModel)?.thinking?.[0]
+let thinkingVisible = script.thinkingVisible !== false
 let currentMode = "accept-edits"
 let catalogLoaded = false
 let cancelled = false
 /** How many `_account/read` requests this process has answered, for `accountByRead`. */
 let reads = 0
+const processIndex = counter("process-index")
 /**
  * Whether this process has a turn to cancel. Vibe's `cancel_prompt` returns before it
  * interrupts anything while no turn is active, so a cancel that arrives too early is
@@ -948,9 +975,9 @@ function update(payload: Record<string, unknown>, sessionId: string): void {
  * The abandoned turn's teardown, on the session it is being torn down in. The steps emit
  * synchronously, so the whole teardown is on the wire before this call returns.
  */
-function emitTeardown(sessionId: string): void {
+function emitTeardown(sessionId: string, afterCancel = false): void {
   const teardown = script.staleTurn?.teardown ?? []
-  void runSteps(teardown, sessionId, undefined)
+  void runSteps(teardown, sessionId, undefined, afterCancel)
   log({ ev: "stale-teardown", updates: teardown.length })
 }
 
@@ -1054,7 +1081,7 @@ function configOptions(): unknown[] {
     },
   ]
   const thinking = model.thinking ?? []
-  if (thinking.length > 0) {
+  if (thinking.length > 0 && thinkingVisible) {
     options.push({
       type: "select",
       id: script.levelId ?? "thinking",
@@ -1082,9 +1109,56 @@ function configOptions(): unknown[] {
 }
 
 /** A prompt that is cancelled either answers cancelled or is only ended by a kill. */
-async function runSteps(steps: ReadonlyArray<Step>, sessionId: string, promptId: number | undefined): Promise<string | null> {
+async function elicit(step: Step, sessionId: string): Promise<void> {
+  const scripted = step.elicitation
+  if (scripted === undefined) return
+  const mode = scripted.mode ?? "form"
+  const request = {
+    sessionId,
+    ...(scripted.toolCallId === undefined ? undefined : { toolCallId: scripted.toolCallId }),
+    mode,
+    message: scripted.message ?? "User input required",
+    ...(mode === "url"
+      ? {
+          elicitationId: `elicitation-${scripted.url ?? "default"}`,
+          url: scripted.url ?? "https://example.invalid",
+        }
+      : {
+          requestedSchema:
+            scripted.schema ??
+            {
+              type: "object",
+              properties: {
+                q0: {
+                  type: "string",
+                  title: "Pick",
+                  description: "Pick A or B",
+                  oneOf: [
+                    { const: "A", title: "A" },
+                    { const: "B", title: "B" },
+                  ],
+                },
+              },
+              required: ["q0"],
+            },
+        }),
+  }
+  try {
+    const answer = await requestClient("elicitation/create", request)
+    log({ ev: "elicitation-answer", answer })
+  } catch (error) {
+    log({ ev: "elicitation-error", error: String(error) })
+  }
+}
+
+async function runSteps(
+  steps: ReadonlyArray<Step>,
+  sessionId: string,
+  promptId: number | undefined,
+  afterCancel = false,
+): Promise<string | null> {
   for (const step of steps) {
-    if (cancelled && script.onCancel !== "hang") return "cancelled"
+    if (cancelled && !afterCancel && script.onCancel !== "hang") return "cancelled"
     if (step.armStale !== undefined) {
       stale = {
         refusals: step.armStale.refusals,
@@ -1264,43 +1338,7 @@ async function runSteps(steps: ReadonlyArray<Step>, sessionId: string, promptId:
       continue
     }
     if (step.elicitation !== undefined) {
-      const mode = step.elicitation.mode ?? "form"
-      const request = {
-        sessionId,
-        ...(step.elicitation.toolCallId === undefined ? undefined : { toolCallId: step.elicitation.toolCallId }),
-        mode,
-        message: step.elicitation.message ?? "User input required",
-        ...(mode === "url"
-          ? {
-              elicitationId: `elicitation-${step.elicitation.url ?? "default"}`,
-              url: step.elicitation.url ?? "https://example.invalid",
-            }
-          : {
-              requestedSchema:
-                step.elicitation.schema ??
-                {
-                  type: "object",
-                  properties: {
-                    q0: {
-                      type: "string",
-                      title: "Pick",
-                      description: "Pick A or B",
-                      oneOf: [
-                        { const: "A", title: "A" },
-                        { const: "B", title: "B" },
-                      ],
-                    },
-                  },
-                  required: ["q0"],
-                },
-            }),
-      }
-      try {
-        const answer = await requestClient("elicitation/create", request)
-        log({ ev: "elicitation-answer", answer })
-      } catch (error) {
-        log({ ev: "elicitation-error", error: String(error) })
-      }
+      await elicit(step, sessionId)
       continue
     }
     if (step.backgroundPermission) {
@@ -1741,6 +1779,10 @@ async function handle(line: string): Promise<void> {
           appendFileSync(journalPath, JSON.stringify(entry) + "\n", "utf8")
           log({ ev: "journal", sessionId, text: entry.text })
         }
+        if (script.exitBeforeEchoTurn === turn) {
+          log({ ev: "exit", code: 1 })
+          process.exit(1)
+        }
         const gate = Array.isArray(script.echoGate) ? script.echoGate[prompt] : script.echoGate
         if (gate !== undefined && gate !== null) {
           // The turn is not running until Vibe starts it. Holding its first update leaves
@@ -1944,14 +1986,33 @@ async function handle(line: string): Promise<void> {
       // `holdIdentityUntilAccount` waits on, so it records the arrival of this request.
       writeFileSync(join(stateDir, "account-read"), "received", "utf8")
       log({ ev: "recv", method, sessionId: params.sessionId, model: currentModel })
-      if (script.switchOnAccount !== undefined && currentModel !== script.switchOnAccount) {
-        currentModel = script.switchOnAccount
-        currentThinking = models.find((model) => model.id === script.switchOnAccount)?.thinking?.[0]
+      const switchAt = script.switchOnAccountReads?.find((entry) => entry.read === reads)
+      const switchModel = switchAt?.model ?? script.switchOnAccount
+      if (switchAt !== undefined || (switchModel !== undefined && currentModel !== switchModel)) {
+        if (switchModel !== undefined && currentModel !== switchModel) {
+          currentModel = switchModel
+          currentThinking = models.find((model) => model.id === switchModel)?.thinking?.[0]
+        }
+        if (switchAt?.mode !== undefined) currentMode = switchAt.mode
+        if (switchAt?.thinking !== undefined) {
+          currentThinking = switchAt.thinking
+          thinkingVisible = true
+        }
         update({ sessionUpdate: "config_option_update", configOptions: configOptions() }, String(params.sessionId))
       }
-      const failAt = script.failAccountReads?.find((f) => f.read === reads)
+      const read = reads
+      if (script.elicitOnAccountRead === read) void elicit({ elicitation: {} }, String(params.sessionId))
+      if (script.staleTurn?.teardownOnAccountRead === read) emitTeardown(String(params.sessionId), true)
+      const failAt = script.failAccountReads?.find(
+        (failure) => failure.read === read && (failure.process === undefined || failure.process === processIndex),
+      )
       if (failAt !== undefined) {
         reads += 1
+        if (failAt.gate !== undefined) {
+          log({ ev: "account-failure-held", read, gate: failAt.gate })
+          const released = await waitForFile(join(stateDir, failAt.gate), 10_000)
+          log({ ev: released ? "account-failure-released" : "account-failure-timeout", read })
+        }
         send({ id, error: { code: failAt.code ?? -32000, message: failAt.message } })
         return
       }
@@ -1959,13 +2020,20 @@ async function handle(line: string): Promise<void> {
         send({ id, error: { code: -32000, message: "account unavailable" } })
         return
       }
+      const holdAt = script.holdAccountReads?.find((hold) => hold.read === read)
+      if (holdAt !== undefined) {
+        reads += 1
+        log({ ev: "account-held", read, gate: holdAt.gate })
+        const released = await waitForFile(join(stateDir, holdAt.gate), 10_000)
+        log({ ev: released ? "account-released" : "account-hold-timeout", read })
+      }
       // Vibe builds the view from the session's *active* model, so a per-model
       // answer is what a stale lookup would read from the previous selection.
       const byModel = script.accountByModel?.[currentModel]
       // Every read is counted, so a script that says the allowance moved between two
       // reads says which one it means (the plugin reads again after a turn).
-      const byRead = script.accountByRead?.[Math.min(reads, script.accountByRead.length - 1)]
-      reads += 1
+      const byRead = script.accountByRead?.[Math.min(read, script.accountByRead.length - 1)]
+      if (holdAt === undefined) reads += 1
       send({
         id,
         result: byModel ??

@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** blocked (same-uid stolen-token residual, F10 — see below)
+**Status:** blocked
 
 **Kind:** behavior
 

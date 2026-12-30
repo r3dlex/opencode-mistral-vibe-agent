@@ -2,7 +2,9 @@
 
 **Blocked by:** none
 
-**Status:** blocked — content-hash keying breaks the exactly-one-read laziness contract pinned by test/prompt.test.ts:223; object-identity keying cannot hit across requests (each request carries fresh prompt objects).
+**Status:** blocked
+
+Status explanation: content-hash keying breaks the exactly-one-read laziness contract pinned by test/prompt.test.ts:223; object-identity keying cannot hit across requests (each request carries fresh prompt objects).
 
 **Kind:** refactor
 

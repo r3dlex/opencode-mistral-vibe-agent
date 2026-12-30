@@ -2,7 +2,9 @@
 
 **Blocked by:** none
 
-**Status:** blocked — the premise does not hold at the location the ticket names (accept() serializes a fresh per-hello list built at src/acp/sessions.ts:5585/:5643-5645, so no bridge.ts-local cache can hit); the only correct realization (memoizing advertised() per session) changes wire bytes across reopen flows because its inputs are mutable between hellos (src/acp/sessions.ts:2490, :5596, :7083); and any write coalescing that defers a frame changes what bytes hit the socket when a synchronous destroy follows (src/acp/bridge.ts:433-435, :464-466) — a contract change requiring a spec-flow decision under docs/adr/0009-migration-freeze-lift.md and docs/SEAMS.md:34,:44-46.
+**Status:** blocked
+
+Status explanation: the premise does not hold at the location the ticket names (accept() serializes a fresh per-hello list built at src/acp/sessions.ts:5585/:5643-5645, so no bridge.ts-local cache can hit); the only correct realization (memoizing advertised() per session) changes wire bytes across reopen flows because its inputs are mutable between hellos (src/acp/sessions.ts:2490, :5596, :7083); and any write coalescing that defers a frame changes what bytes hit the socket when a synchronous destroy follows (src/acp/bridge.ts:433-435, :464-466) — a contract change requiring a spec-flow decision under docs/adr/0009-migration-freeze-lift.md and docs/SEAMS.md:34,:44-46.
 
 **Kind:** refactor
 

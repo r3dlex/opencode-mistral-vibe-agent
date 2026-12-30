@@ -608,6 +608,24 @@ export const HELD_SECOND_TURN = {
   onCancel: "hang" as const,
 }
 
+export function abortOnNote(event: string, at: number) {
+  const controller = new AbortController()
+  let armed = false
+  let seen = 0
+  return {
+    controller,
+    arm: () => {
+      armed = true
+    },
+    onNote: (name: string) => {
+      if (name !== event) return
+      seen += 1
+      if (armed && seen === at) controller.abort()
+    },
+    count: () => seen,
+  }
+}
+
 /** Waits for a condition the fake's file log can prove, or fails the test. */
 export async function waitFor<T>(probe: () => T | undefined, timeoutMs = 10_000): Promise<T> {
   const site = new Error()

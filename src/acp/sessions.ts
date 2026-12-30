@@ -144,6 +144,19 @@ export interface RunInput {
   readonly messageIds?: readonly string[]
 }
 
+interface AttestationInput {
+  readonly model: string
+  readonly thinking?: string
+  readonly mode?: ApprovalMode
+}
+
+interface CredentialCheck {
+  readonly sessionId: string
+  readonly model: string
+  readonly options: ReadonlyArray<ConfigOption>
+  readonly stopped: () => boolean
+}
+
 /** Public plugin storage, as the host exposes it. */
 export interface SessionStore {
   get(key: string): Promise<unknown>
@@ -860,6 +873,7 @@ interface Entry {
    * once per checkpoint, so a turn that re-sends the same one does not compact it again.
    */
   mirrored?: string
+  pendingMirror?: { readonly checkpoint: string | undefined; readonly seen: Seen | undefined }
   /**
    * The in-flight `/compact` whose updates the registry is reading (§3.3). Present only
    * while a compaction hook is waiting; its updates never enter a turn's stream.
@@ -1103,6 +1117,7 @@ interface Plan {
   readonly checkpoint: boolean
   /** Whether this turn compacts the Vibe session to mirror that checkpoint first (§3.3). */
   readonly mirror: boolean
+  readonly mirrorCheckpoint: string | undefined
   /**
    * The user messages that checkpoint swallowed before Vibe received them, delivered ahead of
    * what the request shows after it. Held in memory only, from the hook that answered the
@@ -2045,6 +2060,52 @@ export class Sessions {
     return outcome
   }
 
+  private async compactCredential(
+    client: AcpClient,
+    entry: Entry,
+    signal?: AbortSignal,
+  ): Promise<CompactAttempt | undefined> {
+    const options = entry.options
+    const sessionId = entry.vibeSessionId
+    if (options === undefined || sessionId === undefined) {
+      return { reason: "failed", detail: "Vibe's session settings are unavailable, so compaction was not sent." }
+    }
+    const model = option(options, "model")?.currentValue
+    const thinking = option(options, levelId(options))?.currentValue
+    const attestation: AttestationInput = {
+      model: typeof model === "string" ? model : "",
+      mode: parseMode(option(options, "mode")?.currentValue),
+      ...(typeof thinking === "string" ? { thinking } : {}),
+    }
+    try {
+      await this.credentialCheck(client, entry, {
+        sessionId,
+        model: attestation.model,
+        options,
+        stopped: () => signal?.aborted === true,
+      })
+      if (this.options.allowPayg === false && resetPassed(entry.balance)) {
+        await this.followCheck(client, entry, () => signal?.aborted === true)
+      }
+      this.attested(entry, options, attestation)
+      const latest = entry.options
+      const changed = latest === undefined ? "model" : attestedOptionChange(options, latest)
+      if (changed !== undefined) {
+        entry.checkedModel = undefined
+        throw new Refused(
+          `r3dlex-mistral-acp: Vibe's effective ${changed} option changed while the account was being checked, so compaction was not sent.`,
+        )
+      }
+      this.guard(entry)
+    } catch (error) {
+      if (signal?.aborted) return { reason: "interrupted" }
+      const detail = sanitize(error, 300)
+      this.note("session.compact.failed", { sessionID: entry.sessionID, reason: detail })
+      return { reason: "failed", detail }
+    }
+    return undefined
+  }
+
   /** The queue body of one `/compact`; see `compact` for what it may answer. */
   private async compactIn(
     entry: Entry,
@@ -2071,6 +2132,10 @@ export class Sessions {
       }
     }
     if (signal?.aborted) return { reason: "interrupted" }
+    const credential = await this.compactCredential(client, entry, signal)
+    if (credential !== undefined) return credential
+    if (signal?.aborted) return { reason: "interrupted" }
+    const priorCompact = entry.compact
     const capture = compactionCapture()
     entry.compact = capture
     let abortSettled = () => {}
@@ -2078,14 +2143,20 @@ export class Sessions {
       abortSettled = resolve
     })
     let cancelled = false
+    let dispatched = false
     const cancel = () => {
       if (cancelled) return
       cancelled = true
-      void client.cancel(sessionId)
+      if (dispatched) void client.cancel(sessionId)
       abortSettled()
     }
     signal?.addEventListener("abort", cancel, { once: true })
-    if (signal?.aborted) cancel()
+    if (signal?.aborted) {
+      signal?.removeEventListener("abort", cancel)
+      if (entry.compact === capture) entry.compact = priorCompact
+      return { reason: "interrupted" }
+    }
+    dispatched = true
     const prompt = client.prompt(sessionId, content(COMPACT_COMMAND))
     try {
       try {
@@ -2137,7 +2208,7 @@ export class Sessions {
       return { reason: "missing-summary" }
     } finally {
       signal?.removeEventListener("abort", cancel)
-      if (entry.compact === capture) entry.compact = undefined
+      if (entry.compact === capture) entry.compact = priorCompact
     }
   }
 
@@ -3234,6 +3305,15 @@ export class Sessions {
     // reseed on every turn after it.
     const seedForeign = seedCarried(history, visible.users, promptIds)
     const carried = seedSession ? seedForeign : (catchUp?.foreign ?? [])
+    const pendingMirror = entry.pendingMirror
+    const pendingMirrorCurrent = pendingMirror !== undefined && sameSeen(pendingMirror.seen, entry.seen)
+    const mirrorSuperseded = pendingMirror !== undefined && !pendingMirrorCurrent
+    if (mirrorSuperseded) {
+      entry.pendingMirror = undefined
+      this.note("session.compact.superseded", { sessionID })
+    }
+    const retryMirror =
+      pendingMirror !== undefined && pendingMirrorCurrent && !seedSession && !restart ? pendingMirror : undefined
     const plan: Plan = {
       seedSession,
       restart,
@@ -3257,7 +3337,10 @@ export class Sessions {
       // Vibe compacts once per checkpoint, and only in the session that has one to mirror.
       // A `/compact` the compaction hook already ran for this very checkpoint is that
       // once: the summary the host stored came from it, so the turn must not repeat it.
-      mirror: continues && entry.mirrored !== opening && entry.compactedSeen === undefined,
+      mirror:
+        retryMirror !== undefined ||
+        (continues && entry.mirrored !== opening && entry.compactedSeen === undefined),
+      mirrorCheckpoint: retryMirror === undefined ? opening : retryMirror.checkpoint,
       behind: continues && witnessed !== undefined ? witnessed.users : [],
     }
 
@@ -3830,21 +3913,31 @@ export class Sessions {
    * clear that fails is left alone: the marker then keeps the session refused,
    * which is the safe reading of a storage domain that will not take the write.
    */
-  private async unmark(entry: Entry): Promise<void> {
-    if (entry.vibeSessionId === undefined) return
+  private async unmark(entry: Entry): Promise<boolean> {
+    if (entry.vibeSessionId === undefined) return true
     const state = await this.rowState(entry)
     if (state !== "clean") {
       this.note(state === "moved" ? "session.row.moved" : "session.row.unread", { sessionID: entry.sessionID })
-      return
+      return false
     }
     try {
       // The Vibe session exists whatever the request did, so its id stays: only the
       // counts go back to what they were, and a session that has delivered nothing
       // simply carries neither.
       await this.write(entry, this.rowOf(entry, entry.vibeSessionId, entry.seen, entry.messages))
+      return true
     } catch {
       // The marker stays, and the session stays refused.
+      return false
     }
+  }
+
+  private async takeBack(entry: Entry, live: Live): Promise<void> {
+    if (await this.unmark(entry)) {
+      entry.unverified = undefined
+      return
+    }
+    if (live.marker !== undefined) entry.unverified = live.marker
   }
 
   /**
@@ -3921,17 +4014,33 @@ export class Sessions {
    * the mirror and not the turn: the session still holds its history, and the next prompt
    * answers from it.
    */
-  private async mirror(client: AcpClient, entry: Entry, sessionId: string, checkpoint: string | undefined): Promise<void> {
+  private async mirror(
+    client: AcpClient,
+    entry: Entry,
+    live: Live,
+    sessionId: string,
+    checkpoint: string | undefined,
+    gate: () => Promise<void>,
+  ): Promise<void> {
+    const checkedModel = entry.checkedModel
+    const options = entry.options
+    const seen = entry.seen
     try {
+      await gate()
+      if (live.fenced.value) throw cancelled()
       await client.prompt(sessionId, content(COMPACT_COMMAND))
       // Recorded once Vibe took the command, and only then: a refusal that marked the
       // checkpoint done would leave a session that was never compacted standing as one that
       // was, for as long as the host kept showing that checkpoint.
       entry.mirrored = checkpoint
+      entry.pendingMirror = undefined
       // The compaction may drop the block the first prompt carried (§3.2).
       this.vibeCompacted(entry)
       this.note("session.compacted", { sessionID: entry.sessionID })
     } catch (error) {
+      if (entry.options === options) entry.checkedModel = checkedModel
+      if (live.fenced.value) throw error
+      entry.pendingMirror = { checkpoint, seen }
       this.note("session.compact.failed", { sessionID: entry.sessionID, reason: sanitize(error, 300) })
     }
   }
@@ -4002,7 +4111,15 @@ export class Sessions {
       await this.requireBridge(entry, client, live)
       // A row storage still marks in flight is reconciled against the replay this
       // very load carried, before any setting is written and before anything is sent.
-      if (entry.unverified !== undefined) await this.confirm(entry, plan.all)
+      if (entry.unverified !== undefined) {
+        await this.confirm(entry, plan.all)
+        const pending = entry.pendingMirror
+        if (plan.mirror && pending !== undefined && !sameSeen(pending.seen, entry.seen)) {
+          entry.pendingMirror = undefined
+          this.note("session.compact.superseded", { sessionID: entry.sessionID })
+          plan = { ...plan, mirror: false, mirrorCheckpoint: undefined }
+        }
+      }
       const options = await this.control(client, entry, live, input)
       await this.allowance(client, entry, live, input.model, options)
       // A reading whose reset day has passed belongs to a period that is over (§5): with
@@ -4015,12 +4132,18 @@ export class Sessions {
       // settings above are written and before anything is sent, so a refused turn dispatches
       // no prompt and leaves no more trace than the gate's own refusal does.
       this.guard(entry)
+      const gate = async (): Promise<void> => {
+        await this.allowance(client, entry, live, input.model, options)
+        if (this.options.allowPayg === false && resetPassed(entry.balance)) await this.follow(client, entry, live)
+        this.attested(entry, options, input)
+        this.guard(entry)
+      }
       if (live.fenced.value) return
       // The mirror of the host's own compaction (§3.3): Vibe compacts the session before
       // this prompt, so what answers is a session that survives the checkpoint instead of
       // one rebuilding its context from the host's summary.
-      if (plan.mirror) await this.mirror(client, entry, opened.sessionId, plan.all[0])
       this.attested(entry, options, input)
+      if (plan.mirror) await this.mirror(client, entry, live, opened.sessionId, plan.mirrorCheckpoint, gate)
       // What is still undelivered is derived here, not in `turn`: `confirm` can move
       // the delivered count after that plan was made. A checkpoint stands for every message
       // before it, so what a continuation delivers starts right after it instead.
@@ -4118,16 +4241,43 @@ export class Sessions {
       // only this one carries the ids the row had already committed, which a request Vibe
       // never admitted has to give back (§3.1).
       live.prior = { seen: entry.seen, messages: entry.messages, covers: entry.covers, wakes: entry.wakes }
+      const priorDispatch = {
+        accepted: live.accepted,
+        recovering: live.recovering,
+        delivered: live.delivered,
+      }
+      const cleanupPreDispatch = async (): Promise<void> => {
+        this.rewind(entry, live)
+        live.accepted = priorDispatch.accepted
+        live.recovering = priorDispatch.recovering
+        live.delivered = priorDispatch.delivered
+        await this.takeBack(entry, live)
+      }
+      const resendGate = async (): Promise<void> => {
+        try {
+          await gate()
+          if (live.fenced.value) throw cancelled()
+        } catch (error) {
+          // First close the abandoned turn's update window and join its acknowledgement, so
+          // that write cannot land on top of the take-back below.
+          live.accepted = false
+          live.recovering = true
+          if (live.ack) await live.ack
+          await cleanupPreDispatch()
+          throw error
+        }
+      }
       await this.mark(entry, delivering, live.wakes, sentHash)
       try {
-        // The mark is the last wait before the prompt, and a cancel can land inside
-        // it: nothing is sent then, so the marker must not claim a request was
-        // admitted. The attestation is re-asserted across that boundary too — the
-        // model, mode and account reads happened before it.
+        // The post-mark attestation is earlier than the fresh §5 gate; both precede
+        // the prompt, and a cancel can land inside either wait. Nothing is sent then,
+        // so the marker must not claim a request was admitted.
         if (live.fenced.value) throw cancelled()
         this.attested(entry, options, input)
+        await gate()
+        if (live.fenced.value) throw cancelled()
       } catch (error) {
-        await this.unmark(entry)
+        await cleanupPreDispatch()
         throw error
       }
       // The child this turn's prompt goes to, so the settle block can tell a kept child
@@ -4139,7 +4289,7 @@ export class Sessions {
         entry.unannounced = undefined
         live.emit({ type: "text", text: NOTICE })
       }
-      const pending = this.dispatch(client, entry, opened.sessionId, content(text, images), live)
+      const pending = this.dispatch(client, entry, opened.sessionId, content(text, images), live, resendGate)
       // Dispatched from here on: the prompt is out, but only Vibe's evidence — or its
       // answer — establishes that it was taken, which is what the record follows. A steer
       // recorded before this point is not cancelled here: a cancel now would race the
@@ -4186,9 +4336,9 @@ export class Sessions {
       const spent = live.delivered && turnStillRunning(failure)
       if (spent) {
         this.rewind(entry, live)
-        await this.unmark(entry)
+        await this.takeBack(entry, live)
       } else if (live.delivered && live.accepted !== true && !live.fenced.value && refusedBeforeAdmission(failure)) {
-        await this.unmark(entry)
+        await this.takeBack(entry, live)
       }
       // Anything else that was dispatched without being accepted keeps its marker, and
       // this process has to read it exactly as a restarted one would: `confirm` settles
@@ -4322,6 +4472,7 @@ export class Sessions {
     sessionId: string,
     prompt: ReadonlyArray<Record<string, unknown>>,
     live: Live,
+    gate: () => Promise<void>,
   ): Promise<PromptResponse> {
     try {
       return await client.prompt(sessionId, prompt)
@@ -4362,6 +4513,7 @@ export class Sessions {
         // undone with the turn, which is put back to where it stood (§3.1).
         live.recovering = false
         try {
+          await gate()
           return await client.prompt(sessionId, prompt)
         } catch (retry) {
           if (live.fenced.value || !turnStillRunning(retry)) throw retry
@@ -4939,6 +5091,7 @@ export class Sessions {
     // the host's text as a prompt instead, and is compacted for none of it (§3.4).
     entry.checkpoint = undefined
     entry.mirrored = undefined
+    entry.pendingMirror = undefined
     entry.compactedSeen = undefined
     entry.compacted = undefined
   }
@@ -5025,8 +5178,16 @@ export class Sessions {
    * against the settings Vibe last reported. An unsolicited profile switch that
    * landed while a write or a read was pending drops it, and nothing is sent.
    */
-  private attested(entry: Entry, options: ReadonlyArray<ConfigOption>, input: RunInput): void {
-    const latest = entry.options ?? options
+  private attested(entry: Entry, options: ReadonlyArray<ConfigOption>, input: AttestationInput): void {
+    const latest = entry.options
+    if (latest === undefined) {
+      entry.checkedModel = undefined
+      entry.pinned = undefined
+      throw new Refused(
+        "r3dlex-mistral-acp: Vibe's effective model/mode/thinking options are unavailable, so nothing was sent. " +
+          "Send the message again; the next turn re-applies the chosen settings and re-checks the account.",
+      )
+    }
     if (option(latest, "model")?.currentValue !== option(options, "model")?.currentValue) {
       entry.checkedModel = undefined
     }
@@ -5045,7 +5206,7 @@ export class Sessions {
     }
   }
 
-  private verify(options: ReadonlyArray<ConfigOption>, input: RunInput): void {
+  private verify(options: ReadonlyArray<ConfigOption>, input: AttestationInput): void {
     const wanted: Array<readonly [string, string]> = [
       ["model", input.model],
       ["mode", parseMode(input.mode)],
@@ -5154,28 +5315,35 @@ export class Sessions {
     model: string,
     options: ReadonlyArray<ConfigOption>,
   ): Promise<void> {
-    const effective = option(options, "model")?.currentValue
-    const key = typeof effective === "string" && effective.length > 0 ? effective : model
+    await this.credentialCheck(client, entry, {
+      sessionId: entry.vibeSessionId ?? "",
+      model,
+      options,
+      stopped: () => live.fenced.value,
+    })
+  }
+
+  private async credentialCheck(client: AcpClient, entry: Entry, check: CredentialCheck): Promise<void> {
+    const effective = option(check.options, "model")?.currentValue
+    const key = typeof effective === "string" && effective.length > 0 ? effective : check.model
     entry.checkedModel = undefined
-    const sessionId = entry.vibeSessionId ?? ""
     try {
       // The two reads answer different questions — who the account is, and what allowance the
       // session's active model runs on — so neither waits for the other (§5). They are issued
       // together, and the identity is still required before the account answer is read, so a
       // failure reads the same down either route. The account's rejection is taken here rather
-      // than left to the eventual await, so a turn refused on the identity does not leave one
-      // behind as an unhandled rejection.
-      const identity = client.readIdentity(sessionId)
-      const account = client.readAccount(sessionId)
+      // than left to the eventual await, so a refusal on the identity does not leave one behind
+      // as an unhandled rejection.
+      const identity = client.readIdentity(check.sessionId)
+      const account = client.readAccount(check.sessionId)
       void account.catch(() => {})
       requireIdentity(await identity)
-      // What this turn draws on, kept for the guard and for the read that follows the turn (§5):
-      // the gate answered a question about the credential and the plan, and it hands back the
-      // allowance it read on the way, so one answer serves both.
+      // The reading is kept for the guard and for the read that follows the turn (§5): one
+      // answer serves both the credential decision and the allowance it reports.
       this.record(entry, decideAllowance(await account))
       this.note("allowance.checked", { sessionID: entry.sessionID, model: key })
     } catch (error) {
-      if (live.fenced.value) throw cancelled()
+      if (check.stopped()) throw cancelled()
       // Every refusal here is §5's fail-closed gate, so each one is an error a user has to
       // act on: reported through `notify` before it travels, because the stream error is the
       // only other reading and a toast is the one that reaches a session they are not in.
@@ -5238,7 +5406,11 @@ export class Sessions {
    * nothing about the turn fails on a read that could not happen (§2.4).
    */
   private async follow(client: AcpClient, entry: Entry, live: Live): Promise<void> {
-    if (live.fenced.value) return
+    await this.followCheck(client, entry, () => live.fenced.value)
+  }
+
+  private async followCheck(client: AcpClient, entry: Entry, stopped: () => boolean): Promise<void> {
+    if (stopped()) return
     const sessionId = entry.vibeSessionId
     if (sessionId === undefined) return
     try {
@@ -7118,6 +7290,18 @@ function option(options: ReadonlyArray<ConfigOption>, id: string): ConfigOption 
 function sameOptions(left: ReadonlyArray<ConfigOption>, right: ReadonlyArray<ConfigOption>): boolean {
   if (left.length !== right.length) return false
   return left.every((value) => right.some((other) => other.id === value.id && other.currentValue === value.currentValue))
+}
+
+function attestedOptionChange(before: ReadonlyArray<ConfigOption>, after: ReadonlyArray<ConfigOption>): string | undefined {
+  const ids = new Set(["model", "mode", levelId(before), levelId(after)])
+  for (const id of ids) {
+    const left = option(before, id)
+    const right = option(after, id)
+    if (left === undefined || right === undefined) {
+      if (left !== right) return id
+    } else if (left.currentValue !== right.currentValue) return id
+  }
+  return undefined
 }
 
 function contentOf(update: Record<string, unknown>): string | undefined {

@@ -2,7 +2,9 @@
 
 **Blocked by:** none
 
-**Status:** blocked — live sign-in/allowance and several registration surfaces remain verification debt; the real sign-in run is deferred to the final stress test.
+**Status:** blocked
+
+Status explanation: live sign-in/allowance and several registration surfaces remain verification debt; the real sign-in run is deferred to the final stress test.
 
 **Kind:** behavior
 
@@ -32,3 +34,11 @@ Upstream observation and ARC-001 are recorded. The corrected isolated run activa
 
 - [ ] ARC-001 is green; focused identity tests, typecheck and the full compatibility suite pass. No live dual-plugin claim is made without the isolated observation.
 - [ ] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
+
+## Work log — 2026-12-30 PR #45 merge record (bundled into the ticket 07 loader spec vehicle per André's instruction)
+
+- PR #45 merged as 5e2b3ae5245838f0b7806186b5b731e4ab0763bf at 2026-12-30T13:44:21Z from exact head 9fbe4a785cfe9d7a7fe618f6f4657f7d57fb0ea5 on branch ticket/opencode-vibe-agent-rust-01 (merge facts verified against the repo and forge by the author session). The change was ONE test block added to test/coexistence.test.ts (+13 lines, describe "the process-wide symbol keys" at line 93) pinning the exact Symbol.for key strings ("opencode.r3dlex-mistral-acp.children", "opencode.r3dlex-mistral-acp.settled", "opencode.r3dlex-mistral-acp.generations") and asserting neither src/runtime/process.ts nor src/runtime/router.ts mentions the upstream "opencode.vibe-agent" namespace. Command names were found ALREADY covered on origin/main by test/plugin.test.ts:1001-1002 (pins VIBE_COMMANDS names ["usage", "mcp", "reload", "log"] in order), so no duplicate test was written. Surfaces RPC/headers/skill/wire-names were already covered by existing tests + ARC-001.
+- Hosted CI run 52761354608 completed success on both legs at the exact head 9fbe4a785cfe9d7a7fe618f6f4657f7d57fb0ea5: Ubuntu job 163302623382 in 3m1s (13:37:22Z-13:40:23Z) and Windows job 163302623823 in 5m28s (13:37:20Z-13:42:48Z). Standards review ses_d38d2a307ffe7EmfZNoyG20F2J and Spec review ses_d38d29e69ffez6FLsWY65FSIzw were CLEAN at the exact head. Push was fast-forward verified (fecf10a..9fbe4a7, no force; recycled branch name per André's authorization). Red/green manifest v2 (local, not committed): one deliberate mutation in src/runtime/process.ts ("children" -> "childrens") caught red exit 1 naming the mutated key, byte-identical restore verified by SHA-256 before/after on process.ts, router.ts and the test file with HEAD unchanged, green exit 0.
+- Claim 01 was released after merge verification: export GH_CONFIG_DIR="$HOME/.config/superman-agent/gh"; superman claim 01 --release -> verbatim "claim: released ticket 01", exit 0. Registry confirmed: the claims dir no longer maps ticket 01 to ticket01-static-apfs.
+- Ticket 01 Status stays blocked, both acceptance boxes stay unchecked, sign-in stays deferred to the final stress test. This record is bundled into the ticket 07 loader spec vehicle (spec/opencode-vibe-agent-rust--loader-allowlist) per André's explicit instruction; it changes only tracker Markdown.
+

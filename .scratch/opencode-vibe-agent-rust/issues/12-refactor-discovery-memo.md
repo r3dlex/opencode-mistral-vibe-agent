@@ -2,7 +2,9 @@
 
 **Blocked by:** none
 
-**Status:** blocked — every placement of an in-process discovery memo either breaks the post-settle re-discovery pinned by test/catalog.test.ts:255-272 (memo inside `discover` or `singleFlight`) or suppresses the per-trigger re-reads that docs/ARCHITECTURE.md:514-526 and docs/USAGE.md:118 document for the command, the missing-model repair and the six-hour tick (memo around the refresh); wiring those triggers as the memo's invalidations leaves nothing to suppress, because activation is already gated at src/plugin.ts:842 and the tick fires at expiry.
+**Status:** blocked
+
+Status explanation: every placement of an in-process discovery memo either breaks the post-settle re-discovery pinned by test/catalog.test.ts:255-272 (memo inside `discover` or `singleFlight`) or suppresses the per-trigger re-reads that docs/ARCHITECTURE.md:514-526 and docs/USAGE.md:118 document for the command, the missing-model repair and the six-hour tick (memo around the refresh); wiring those triggers as the memo's invalidations leaves nothing to suppress, because activation is already gated at src/plugin.ts:842 and the tick fires at expiry.
 
 **Kind:** refactor
 
