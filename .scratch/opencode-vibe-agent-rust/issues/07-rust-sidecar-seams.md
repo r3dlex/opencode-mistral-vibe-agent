@@ -10,8 +10,8 @@ Golden tests freeze the host shim/sidecar interface, ACP, bridge, storage, strea
 
 ## Acceptance criteria
 
-- [ ] Existing host compatibility tests and new Rust/protocol tests pass on macOS and Windows; no feature is declared moved before its seam is green.
-- [ ] Evidence names the public seam, red-before result and green-after result; no gate is skipped or suppressed.
+- [ ] Existing host compatibility tests and new Rust/protocol tests pass on Linux AMD64 and Linux ARM64; no feature is declared moved before its seam is green.
+- [ ] Evidence names the public seam, red-before result and green-after result; every gate refusal is recorded verbatim, not waived, and no gate is skipped or suppressed.
 
 ## Work log — 2026-12-28 first safe slice, recovered onto origin/main c31a020
 

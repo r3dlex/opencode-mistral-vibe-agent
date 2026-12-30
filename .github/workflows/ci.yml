@@ -3,10 +3,10 @@ name: CI
 # Verification only. Publishing lives in publish-npm.yml and runs by manual dispatch.
 
 on:
-  # "Verify (ubuntu-latest)" and "Verify (windows-latest)" stay the reported check
-  # names, so every pull request still produces both. Linux runs the suite on every
-  # change that can reach the gate. Windows runs the suite on main, dispatch,
-  # and every pull request that is not documentation only.
+  # "Verify (ubuntu-latest)" (Linux AMD64) and "Verify (ubuntu-24.04-arm)" (Linux ARM64) stay the reported check
+  # names, so every pull request still produces both. AMD64 runs the suite on every
+  # change that can reach the gate. ARM64 runs the suite on main, dispatch, and every pull request that is not documentation only. The Windows leg moved to the separate Windows parity spec (Andre 2026-12-30).
+  # Required-check rename: Verify (windows-latest) -> Verify (ubuntu-24.04-arm); repo settings may need updating.
   push:
     branches: [main]
   pull_request:
@@ -109,9 +109,9 @@ jobs:
         shell: bash
         run: bash .github/workflows/rust-core-check.sh
 
-  verify-windows:
-    name: Verify (windows-latest)
-    runs-on: windows-latest
+  verify-linux-arm64:
+    name: Verify (ubuntu-24.04-arm)
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
@@ -119,7 +119,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Decide whether Windows runs the suite
+      - name: Decide whether Linux ARM64 runs the suite
         id: scope
         shell: bash
         env:
@@ -127,9 +127,9 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
-            echo "windows_suite=true" >> "$GITHUB_OUTPUT"
+            echo "arm64_suite=true" >> "$GITHUB_OUTPUT"
             echo "rust_changed=true" >> "$GITHUB_OUTPUT"
-            echo "Windows runs the suite for ${{ github.event_name }}."
+            echo "Linux ARM64 runs the suite for ${{ github.event_name }}."
             exit 0
           fi
 
@@ -142,28 +142,28 @@ jobs:
           reaching="$(printf '%s\n' "$changed" | grep -Ev '\.md$|^docs/|^LICENSE$|^wiki/|^CHANGELOG$' || true)"
           if [ -z "$reaching" ]; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
-            echo "windows_suite=false" >> "$GITHUB_OUTPUT"
-            echo "Documentation only: the Windows suite is skipped."
+            echo "arm64_suite=false" >> "$GITHUB_OUTPUT"
+            echo "Documentation only: the Linux ARM64 suite is skipped."
             exit 0
           fi
 
           echo "docs_only=false" >> "$GITHUB_OUTPUT"
-          echo "windows_suite=true" >> "$GITHUB_OUTPUT"
-          echo "The change reaches the Windows suite:"
+          echo "arm64_suite=true" >> "$GITHUB_OUTPUT"
+          echo "The change reaches the Linux ARM64 suite:"
           printf '%s\n' "$reaching"
 
       - name: Setup Bun
-        if: steps.scope.outputs.windows_suite == 'true'
+        if: steps.scope.outputs.arm64_suite == 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: ${{ env.BUN_VERSION }}
 
       - name: Install dependencies
-        if: steps.scope.outputs.windows_suite == 'true'
+        if: steps.scope.outputs.arm64_suite == 'true'
         run: bun install --frozen-lockfile
 
       - name: Type check and test
-        if: steps.scope.outputs.windows_suite == 'true'
+        if: steps.scope.outputs.arm64_suite == 'true'
         run: bun run verify
 
       - name: Add Rust fmt and clippy components
