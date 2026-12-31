@@ -731,6 +731,26 @@ describe("the bridge attach", () => {
     }
   })
 
+  test("a declared server whose command cannot spawn is an mcp-error, and the fake keeps serving", async () => {
+    const stale = join(mkdtempSync(join(tmpdir(), "vibe-stale-bridge-")), "deleted-runtime")
+    const h = harness({ turns: [[{ text: "one" }], [{ text: "two" }]] }, { hostTools: [], bridgeBinary: stale })
+    await h.ready()
+    const first = await h.settle({ prompt: userPrompt("one") })
+    expect(first.error).toBeUndefined()
+    expect(text(first.parts)).toBe("one")
+    const errors = h.entries("mcp-error")
+    expect(errors).toHaveLength(1)
+    expect(errors[0]!.name).toBe(BRIDGE_SERVER)
+    expect(String(errors[0]!.error)).toContain("ENOENT")
+    expect(String(errors[0]!.error)).toContain("deleted-runtime")
+    expect(h.entries("mcp-spawn")).toHaveLength(0)
+    const second = await h.settle({ prompt: conversation("one", "two") })
+    expect(second.error).toBeUndefined()
+    expect(text(second.parts)).toBe("two")
+    expect(h.prompts()).toHaveLength(2)
+    await h.dispose()
+  })
+
   test("the bridge advertises what the request carried, minus Vibe's native equivalents", async () => {
     const { h, names } = await advertised([])
     // In the order the host passed them; `bash`, `read`, `task` and the provider tool never appear.
