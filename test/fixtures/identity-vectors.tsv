@@ -1,0 +1,11 @@
+local-account-with-id	string	user-1	ok
+id-only-minimal	string	u	ok
+empty-id-string	string	-	r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused
+absent-id	absent	-	r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused
+null-id	null	-	r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused
+numeric-id	number	42	r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused
+boolean-id	boolean	true	r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused
+object-id	object	-	r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused
+array-id	array	-	r3dlex-mistral-acp: Vibe's identity/read answer carries no identity, so the request is refused
+unicode-id	string	usér-✓	ok
+whitespace-id	string	 	ok
