@@ -1,0 +1,10 @@
+fractional-usage-iso-reset-payg-off	number	12.5	string	2026-12-01T00:00:00Z	false	12.5	2026-12-01	false
+zero-usage-date-only-reset-payg-on	number	0	string	2026-12-02	true	0	2026-12-02	true
+null-usage-null-reset-payg-off	null	-	null	-	false	-	-	false
+absent-usage-absent-reset-payg-on	absent	-	absent	-	true	-	-	true
+invalid-reset-string	number	42.25	string	not-a-date	true	42.25	-	true
+empty-reset-string	number	7	empty	-	false	7	-	false
+reset-prefix	number	99.5	string	2026-12-03junk	false	99.5	2026-12-03	false
+usage-over-hundred	number	140	string	2026-12-04T23:59:59Z	true	140	2026-12-04	true
+negative-usage	number	-1	absent	-	false	-1	-	false
+null-usage-valid-reset	null	-	string	2026-12-05T00:00:00Z	true	-	2026-12-05	true

@@ -1,3 +1,5 @@
+pub mod budget;
+
 pub mod identity;
 
 pub const DEFAULT_LIMIT: i64 = 2_000;
