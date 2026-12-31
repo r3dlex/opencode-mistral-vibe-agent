@@ -1,71 +1,96 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, test } from "bun:test"
+import { Option, Schema } from "effect"
 import { decideAllowance } from "../src/acp/sessions.ts"
 
-type UsageKind = "number" | "null" | "absent"
-type ResetKind = "string" | "empty" | "null" | "absent"
+const VectorRow = Schema.Struct({
+  name: Schema.String,
+  usageKind: Schema.Literals(["number", "null", "absent"]),
+  usageValue: Schema.String,
+  resetKind: Schema.Literals(["string", "empty", "null", "absent"]),
+  resetValue: Schema.String,
+  payg: Schema.String,
+  expectedUsage: Schema.String,
+  expectedReset: Schema.String,
+  expectedPayg: Schema.Literals(["true", "false", "-"]),
+})
 
-type Vector = {
-  name: string
-  usageKind: UsageKind
-  usageValue: string
-  resetKind: ResetKind
-  resetValue: string
-  payg: boolean
-  expectedUsage: string
-  expectedReset: string
-  expectedPayg: boolean
+type Vector = typeof VectorRow.Type
+
+type BudgetInput = {
+  usagePercentage?: number | null
+  resetAt?: string | null
+  paygEnabled?: boolean | null | string
 }
 
-const usageKinds: UsageKind[] = ["number", "null", "absent"]
-const resetKinds: ResetKind[] = ["string", "empty", "null", "absent"]
-const optionalBoolean = (value: string): boolean => {
+type ExpectedBalance = {
+  usage?: number
+  reset?: string
+  payg: boolean
+}
+
+const literalBoolean = (value: string): boolean => {
   if (value !== "true" && value !== "false") throw new Error("invalid vector boolean: " + value)
   return value === "true"
+}
+
+const vectorFrom = (line: string): Vector => {
+  const fields = line.split("\t")
+  const [name, usageKind, usageValue, resetKind, resetValue, payg, expectedUsage, expectedReset, expectedPayg] = fields
+  if (
+    fields.length !== 9 ||
+    name === undefined ||
+    usageKind === undefined ||
+    usageValue === undefined ||
+    resetKind === undefined ||
+    resetValue === undefined ||
+    payg === undefined ||
+    expectedUsage === undefined ||
+    expectedReset === undefined ||
+    expectedPayg === undefined
+  ) {
+    throw new Error("invalid budget vector: " + line)
+  }
+  const vector = Option.getOrUndefined(Schema.decodeUnknownOption(VectorRow)({
+    name,
+    usageKind,
+    usageValue,
+    resetKind,
+    resetValue,
+    payg,
+    expectedUsage,
+    expectedReset,
+    expectedPayg,
+  }))
+  if (vector === undefined) throw new Error("invalid budget vector: " + line)
+  return vector
 }
 
 const vectors: Vector[] = readFileSync(new URL("./fixtures/budget-vectors.tsv", import.meta.url), "utf8")
   .trimEnd()
   .split("\n")
-  .map((line): Vector => {
-    const fields = line.split("\t")
-    const [name, usageKind, usageValue, resetKind, resetValue, payg, expectedUsage, expectedReset, expectedPayg] = fields
-    if (
-      fields.length !== 9 ||
-      name === undefined ||
-      usageKind === undefined ||
-      usageValue === undefined ||
-      resetKind === undefined ||
-      resetValue === undefined ||
-      payg === undefined ||
-      expectedUsage === undefined ||
-      expectedReset === undefined ||
-      expectedPayg === undefined ||
-      !usageKinds.includes(usageKind as UsageKind) ||
-      !resetKinds.includes(resetKind as ResetKind)
-    ) {
-      throw new Error("invalid budget vector: " + line)
-    }
-    return {
-      name,
-      usageKind: usageKind as UsageKind,
-      usageValue,
-      resetKind: resetKind as ResetKind,
-      resetValue,
-      payg: optionalBoolean(payg),
-      expectedUsage,
-      expectedReset,
-      expectedPayg: optionalBoolean(expectedPayg),
-    }
-  })
+  .map(vectorFrom)
 
-const accountFor = (vector: Vector): Record<string, unknown> => {
-  const budget: Record<string, unknown> = { paygEnabled: vector.payg }
+const accountFor = (vector: Vector) => {
+  const budget: BudgetInput = {}
   if (vector.usageKind === "number") budget.usagePercentage = Number(vector.usageValue)
   if (vector.usageKind === "null") budget.usagePercentage = null
   if (vector.resetKind === "string") budget.resetAt = vector.resetValue
   if (vector.resetKind === "empty") budget.resetAt = ""
   if (vector.resetKind === "null") budget.resetAt = null
+  switch (vector.payg) {
+    case "true":
+    case "false":
+      budget.paygEnabled = literalBoolean(vector.payg)
+      break
+    case "null":
+      budget.paygEnabled = null
+      break
+    case "-":
+      break
+    default:
+      budget.paygEnabled = vector.payg
+  }
   return {
     status: "ready",
     plan: { kind: "chat", name: "PRO", title: "Pro" },
@@ -74,18 +99,23 @@ const accountFor = (vector: Vector): Record<string, unknown> => {
   }
 }
 
-const expectedFor = (vector: Vector): Record<string, unknown> => {
-  const expected: Record<string, unknown> = {}
+const expectedFor = (vector: Vector): ExpectedBalance | null => {
+  if (vector.expectedPayg === "-") return null
+  const expected: ExpectedBalance = { payg: literalBoolean(vector.expectedPayg) }
   if (vector.expectedUsage !== "-") expected.usage = Number(vector.expectedUsage)
   if (vector.expectedReset !== "-") expected.reset = vector.expectedReset
-  expected.payg = vector.expectedPayg
   return expected
 }
 
 describe("shared budget vectors", () => {
   for (const vector of vectors) {
     test(vector.name, () => {
-      expect(decideAllowance(accountFor(vector))).toEqual(expectedFor(vector))
+      const expected = expectedFor(vector)
+      if (expected === null) {
+        expect(() => decideAllowance(accountFor(vector))).toThrow(/budget\.paygEnabled/)
+        return
+      }
+      expect(decideAllowance(accountFor(vector))).toEqual(expected)
     })
   }
 })

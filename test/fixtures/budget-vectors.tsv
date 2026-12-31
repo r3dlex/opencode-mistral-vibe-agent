@@ -8,3 +8,9 @@ reset-prefix	number	99.5	string	2026-12-03junk	false	99.5	2026-12-03	false
 usage-over-hundred	number	140	string	2026-12-04T23:59:59Z	true	140	2026-12-04	true
 negative-usage	number	-1	absent	-	false	-1	-	false
 null-usage-valid-reset	null	-	string	2026-12-05T00:00:00Z	true	-	2026-12-05	true
+nan-usage-omitted	number	NaN	absent	-	false	-	-	false
+positive-infinite-usage-omitted	number	Infinity	absent	-	true	-	-	true
+negative-infinite-usage-omitted	number	-Infinity	absent	-	false	-	-	false
+absent-payg-refused	number	12.5	absent	-	-	-	-	-
+null-payg-refused	number	12.5	absent	-	null	-	-	-
+malformed-payg-refused	number	12.5	absent	-	no	-	-	-
