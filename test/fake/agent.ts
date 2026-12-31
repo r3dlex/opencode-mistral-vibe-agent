@@ -252,7 +252,13 @@ function mcpSpawnAll(servers: unknown): void {
         env[String(entry.name)] = String(entry.value)
       }
     }
-    const child = Bun.spawn([command, ...args], { cwd: stateDir, env, stdio: ["pipe", "pipe", "pipe"] })
+    let child: Bun.PipedSubprocess
+    try {
+      child = Bun.spawn([command, ...args], { cwd: stateDir, env, stdio: ["pipe", "pipe", "pipe"] })
+    } catch (error) {
+      log({ ev: "mcp-error", name, error: error instanceof Error ? error.message : String(error) })
+      continue
+    }
     const stdin = child.stdin
     if (!stdin || typeof stdin === "number") {
       log({ ev: "mcp-error", name, error: "the spawned server has no stdin pipe" })
