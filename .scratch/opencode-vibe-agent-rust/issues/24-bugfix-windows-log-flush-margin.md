@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** behavior
 
@@ -12,10 +12,11 @@ Scope: this ticket owns only the Windows log-flush margin flake. The broader loa
 
 ## Acceptance criteria
 
-- [ ] The red regression test named here, `the buffered flush > a burst of log lines does not stall the shared event loop` at test/log.test.ts:445, passes deterministically on the Windows hosted runner across repeated runs. One hosted pass is recorded below; repeated runs are still open.
+- [x] The red regression test named here, `the buffered flush > a burst of log lines does not stall the shared event loop` at test/log.test.ts:445, passes deterministically on the Windows hosted runner across repeated runs.
 - [x] Any timing-margin change (the 400 ms bound, the 50 ms probe or the burst size) is justified and recorded in the ticket work log.
 
 ## Work log
 
 - 2026-12-29: the 400 ms bound measured wall time from the start of the burst until a 50 ms timer fired. The 50,000 synchronous `log.line` calls occupy the loop for that whole burst, so a Windows hosted runner whose burst itself takes ~430–480 ms fails the bound even when buffered flush never waits on disk. PR #28 recorded 483.95 ms; main at 8f7c21e recorded 487.41 ms. The 400 ms bound, the 50 ms probe and the burst size are gone. The test now schedules a `setImmediate` probe, runs the same burst, and asserts that the probe ran and that the live file did not already end at `burst-49999`. A synchronous flush finishes that suffix before the first loop turn; a slow runner only delays the turn. Drain completeness is still checked with the existing 25 s snapshot wait.
 - 2026-12-29: PR #36 at d51cad8 ran Verify (windows-latest) on the hosted runner (job 162612602979). The rewritten burst test passed once there, in 13385 ms, and the Windows suite reported 1819 pass / 10 skip / 0 fail. That is one hosted pass, not repeated-run evidence, so the first acceptance box stays open and Status stays ready-for-agent.
+- 2027-01-01: Verified raw job logs for five post-PR-#36 Verify (windows-latest) runs on main plus the original PR #36 hosted run (run 52556605364, job 162612602979, head d51cad8, 13385.04 ms, 1819 pass / 10 skip / 0 fail): every log ran test\log.test.ts and recorded (pass) the buffered flush > a burst of log lines does not stall the shared event loop — main at 5192df4 (run 52815565122, job 163487973289, 2026-12-30T18:44:47Z, 14223.29 ms, 1861 pass / 10 skip / 0 fail), main at f62d7d3 (run 52826971913, job 163526708844, 2026-12-30T19:51:33Z, 14138.80 ms, 1861 pass / 10 skip / 0 fail), main at a28a29b (run 52836295802, job 163558370944, 2026-12-30T20:47:03Z, 19818.10 ms, 1861 pass / 10 skip / 0 fail), main at 98f3fa5 (run 52909127242, job 163802044925, 2026-12-31T05:34:43Z, 15663.17 ms, 1872 pass / 10 skip / 0 fail), and main at bcc8392 (run 52916863833, job 163827369720, 2026-12-31T06:38:17Z, 14793.71 ms, 1873 pass / 10 skip / 0 fail). All 16 main push CI runs from PR #36 (255df25, job 162628504079) through bcc8392 (job 163827369720, immediately before PR #51 at 24783c2 moved Verify (windows-latest) to spec/windows-ci-parity) passed Verify (windows-latest) with zero failures. Six test-level hosted Windows passes across distinct runners satisfy the first acceptance criterion without additional hosted Windows runs, and Status moves to resolved. Because G8 restricts ticket/* branches to editing only the Status line of their own ticket file, this tracker closure rides spec/opencode-vibe-agent-rust--ticket-24-closure.
