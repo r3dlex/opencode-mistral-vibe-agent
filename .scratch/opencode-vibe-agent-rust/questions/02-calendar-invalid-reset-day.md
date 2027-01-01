@@ -11,3 +11,7 @@ The slice B derived baseline (issues/07-rust-sidecar-seams.md, "Derived acceptan
 Does "invalid" include calendar-invalid days? If yes, both sides need pinning vectors and a behavior change in a separately authorized follow-up (src/ must not change under the current slice B authorization). If no, the baseline wording should say format-invalid.
 
 Recorded from the PR #52 Spec round-2 low note and the PR #53 Spec round-2 low note; not decided here. The spec owner decides.
+
+## Answer
+
+Unresolved. The spec owner decides; see the question above.
