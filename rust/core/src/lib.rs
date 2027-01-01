@@ -1,3 +1,4 @@
+pub mod allowance;
 pub mod budget;
 
 pub mod identity;
