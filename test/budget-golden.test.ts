@@ -13,6 +13,8 @@ const VectorRow = Schema.Struct({
   expectedUsage: Schema.String,
   expectedReset: Schema.String,
   expectedPayg: Schema.Literals(["true", "false", "-"]),
+  expectedJsRefusal: Schema.String,
+  expectedRustRefusal: Schema.String,
 })
 
 type Vector = typeof VectorRow.Type
@@ -36,9 +38,9 @@ const literalBoolean = (value: string): boolean => {
 
 const vectorFrom = (line: string): Vector => {
   const fields = line.split("\t")
-  const [name, usageKind, usageValue, resetKind, resetValue, payg, expectedUsage, expectedReset, expectedPayg] = fields
+  const [name, usageKind, usageValue, resetKind, resetValue, payg, expectedUsage, expectedReset, expectedPayg, expectedJsRefusal, expectedRustRefusal] = fields
   if (
-    fields.length !== 9 ||
+    fields.length !== 11 ||
     name === undefined ||
     usageKind === undefined ||
     usageValue === undefined ||
@@ -47,7 +49,9 @@ const vectorFrom = (line: string): Vector => {
     payg === undefined ||
     expectedUsage === undefined ||
     expectedReset === undefined ||
-    expectedPayg === undefined
+    expectedPayg === undefined ||
+    expectedJsRefusal === undefined ||
+    expectedRustRefusal === undefined
   ) {
     throw new Error("invalid budget vector: " + line)
   }
@@ -61,6 +65,8 @@ const vectorFrom = (line: string): Vector => {
     expectedUsage,
     expectedReset,
     expectedPayg,
+    expectedJsRefusal,
+    expectedRustRefusal,
   }))
   if (vector === undefined) throw new Error("invalid budget vector: " + line)
   return vector
@@ -107,12 +113,21 @@ const expectedFor = (vector: Vector): ExpectedBalance | null => {
   return expected
 }
 
+const refusalMessage = (vector: Vector): string | undefined => {
+  try {
+    decideAllowance(accountFor(vector))
+  } catch (error) {
+    return (error as Error).message
+  }
+  return undefined
+}
+
 describe("shared budget vectors", () => {
   for (const vector of vectors) {
     test(vector.name, () => {
       const expected = expectedFor(vector)
       if (expected === null) {
-        expect(() => decideAllowance(accountFor(vector))).toThrow(/budget\.paygEnabled/)
+        expect(refusalMessage(vector)).toBe(vector.expectedJsRefusal)
         return
       }
       expect(decideAllowance(accountFor(vector))).toEqual(expected)

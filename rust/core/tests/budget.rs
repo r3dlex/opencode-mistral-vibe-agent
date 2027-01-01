@@ -21,7 +21,7 @@ enum Expected {
         reset: Option<String>,
         payg: bool,
     },
-    Refusal,
+    Refusal(ReadingError),
 }
 
 struct Vector {
@@ -85,9 +85,18 @@ fn payg(value: &str) -> PaygSetting {
     }
 }
 
-fn expected(usage: &str, reset: &str, payg: &str) -> Expected {
+fn reading_error(value: &str) -> ReadingError {
+    match value {
+        "PaygAbsent" => ReadingError::PaygAbsent,
+        "PaygNull" => ReadingError::PaygNull,
+        "PaygMalformed" => ReadingError::PaygMalformed,
+        _ => panic!("invalid vector refusal error"),
+    }
+}
+
+fn expected(usage: &str, reset: &str, payg: &str, refusal: &str) -> Expected {
     if payg == "-" {
-        return Expected::Refusal;
+        return Expected::Refusal(reading_error(refusal));
     }
     Expected::Balance {
         usage: optional_number(usage),
@@ -101,7 +110,7 @@ fn vectors() -> Vec<Vector> {
         .lines()
         .map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
-            assert_eq!(fields.len(), 9, "invalid vector");
+            assert_eq!(fields.len(), 11, "invalid vector");
             Vector {
                 name: fields[0].to_owned(),
                 usage_kind: usage_kind(fields[1]),
@@ -109,7 +118,7 @@ fn vectors() -> Vec<Vector> {
                 reset_kind: reset_kind(fields[3]),
                 reset_value: fields[4].to_owned(),
                 payg: payg(fields[5]),
-                expected: expected(fields[6], fields[7], fields[8]),
+                expected: expected(fields[6], fields[7], fields[8], fields[10]),
             }
         })
         .collect()
@@ -146,16 +155,8 @@ fn shared_vectors_match_javascript_golden() {
                 );
                 assert_eq!(balance.payg, *payg, "{}", vector.name);
             }
-            Expected::Refusal => {
-                let expected_error = match vector.payg {
-                    PaygSetting::Absent => ReadingError::PaygAbsent,
-                    PaygSetting::Null => ReadingError::PaygNull,
-                    PaygSetting::Malformed => ReadingError::PaygMalformed,
-                    PaygSetting::Literal(_) => {
-                        panic!("{}: refusal vector has literal PAYG", vector.name)
-                    }
-                };
-                assert_eq!(result.err(), Some(expected_error), "{}", vector.name);
+            Expected::Refusal(expected_error) => {
+                assert_eq!(result.err(), Some(*expected_error), "{}", vector.name);
             }
         }
     }
