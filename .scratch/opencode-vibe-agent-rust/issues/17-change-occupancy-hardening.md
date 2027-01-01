@@ -2,7 +2,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** behavior
 
@@ -11,4 +11,8 @@ Per ARCH §3.6, `inputTokens` is context occupancy because OpenCode's meter and 
 ## Acceptance criteria
 
 - [x] André explicitly lifted the freeze through docs/adr/0009-migration-freeze-lift.md; unmet exit criteria remain recorded as merge blockers for Rust-moved features.
-- [ ] Red/green evidence at the existing stream conversion seam (ARCH §3.6) must cover the missing lower-bound non-zero cache-read branch and no-figure cases, with exact-head review before merge.
+- [x] Red/green evidence at the existing stream conversion seam (ARCH §3.6) must cover the missing lower-bound non-zero cache-read branch and no-figure cases, with exact-head review before merge.
+
+## Work log
+
+- 2027-01-01: PR #47 merged as `5192df446f5a214cb6b972d57e9d459d8f492a23` (`2026-12-30T18:41:52Z`) from exact head `34ad7f8732808c7ddbe32add5c0361e69dba8b9b`, carrying the `docs/ARCHITECTURE.md` §3.6 lower-bound and no-figure wording correction (lines 481-484 on `main` at `37b6067`) and four `the context a turn reports` cases in `test/sessions.test.ts` (lines 4855-4921 on `main` at `37b6067`: three table-driven `failedBracket` cases covering a non-zero cache-read delta below the lower bound, a cache-read delta clamped to the lower bound, and a `used` reset to `0`, plus the standalone unknown-turn-output case). Exact-head reviews at `34ad7f8732808c7ddbe32add5c0361e69dba8b9b` were CLEAN (`Standards` `ses_d37ce3150ffeHuoMGSwyTP6Z72` and `Spec` `ses_d37ce234fffebKur1fsV5SRQ7Y`). Raw job-log verification confirmed `(pass)` for all four `cache read delta` tests in PR #47 run `52811873947` (`Verify (ubuntu-latest)` job `163475434624`, `2026-12-30T18:24:11Z`, runner `GitHub Actions 1000015551`, `1815 pass / 28 skip / 0 fail`; `Verify (windows-latest)` job `163475435089`, `2026-12-30T18:26:36Z`, runner `GitHub Actions 1000015552`, `1833 pass / 10 skip / 0 fail`) and on `main` at `dba7f7b4e0cfdca3af2e50dcd30831ff53a33e17` in run `53109281194` (`Verify (ubuntu-latest)` job `164459361448`, `2027-01-01T07:54:35Z`, runner `GitHub Actions 1000015593`, `1871 pass / 28 skip / 0 fail`; `Verify (ubuntu-24.04-arm)` job `164459362022`, `2027-01-01T07:53:54Z`, runner `GitHub Actions 1000015594`, `1871 pass / 28 skip / 0 fail`). Targeted red-before and paired green-after re-verification at `lowerBound` (`src/model/convert.ts:266-278`) on `origin/main` `37b60674b9589bcaefc0c3369c9f30c372a81acb` via `bun test test/sessions.test.ts -t "cache read delta"` exited 0 (`4 pass / 0 fail`) on the pristine tree, exited 1 (`2 pass / 2 fail`) when dropping the cached-read branch, exited 1 (`3 pass / 1 fail`) when dropping the `Math.min(..., prompt)` clamp, exited 1 (`2 pass / 2 fail`) when dropping the `context === undefined || output === undefined` guard, and exited 0 (`4 pass / 0 fail`) after byte-identical restoration (`git diff --exit-code` clean). Both acceptance criteria are satisfied, and `Status` moves to `resolved`.
