@@ -482,7 +482,7 @@ describe("allowPayg: false", () => {
   test("a reading whose reset day has passed is re-read before the guard, so a rolled-over period admits again", async () => {
     const h = harness(
       {
-        accountByRead: [account(100.4, false, PAST_RESET), account(3.2, false, "2027-01-01T00:00:00Z")],
+        accountByRead: [account(100.4, false, PAST_RESET), account(3.2, false, FUTURE_RESET)],
         turns: [[{ text: "after the reset" }]],
       },
       { allowPayg: false },
