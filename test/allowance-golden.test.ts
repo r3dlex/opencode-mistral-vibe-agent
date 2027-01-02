@@ -12,17 +12,21 @@ type ApiKeyFixture = {
   scope?: string | number | null
 }
 
+type EmptyPaygObject = {
+  readonly unused?: never
+}
+
 type BudgetFixture = {
   usagePercentage?: number | string | null
   resetAt?: string | number | null
-  paygEnabled?: boolean | number | string | null
+  paygEnabled?: boolean | number | string | EmptyPaygObject | readonly never[] | null
 }
 
 type AccountFixture = {
   status?: string | number | boolean | null
   plan?: PlanFixture | string | readonly never[] | null
   apiKey?: ApiKeyFixture | string | readonly never[] | null
-  budget?: BudgetFixture | boolean | readonly never[] | null
+  budget?: BudgetFixture | boolean | string | readonly never[] | null
 }
 
 type AdmittedBalance = {
@@ -178,6 +182,14 @@ const applyBudget = (target: AccountFixture, spec: string): void => {
     target.budget = false
     return
   }
+  if (spec === "bool:true") {
+    target.budget = true
+    return
+  }
+  if (spec.startsWith("str:")) {
+    target.budget = spec.slice("str:".length)
+    return
+  }
   if (spec === "array") {
     target.budget = []
     return
@@ -204,6 +216,14 @@ const applyBudget = (target: AccountFixture, spec: string): void => {
   }
   if (spec.startsWith("payg-num:")) {
     target.budget = { usagePercentage: 12.5, paygEnabled: Number(spec.slice("payg-num:".length)) }
+    return
+  }
+  if (spec === "payg-obj") {
+    target.budget = { usagePercentage: 12.5, paygEnabled: {} }
+    return
+  }
+  if (spec === "payg-arr") {
+    target.budget = { usagePercentage: 12.5, paygEnabled: [] }
     return
   }
   if (spec.startsWith("ok:")) {

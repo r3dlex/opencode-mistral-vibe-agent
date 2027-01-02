@@ -203,7 +203,7 @@ fn parse_readable_budget(payload: &str) -> OwnedBudget {
 
 fn parse_budget(spec: &str) -> OwnedBudget {
     match spec {
-        "absent" | "null" | "bool:false" => OwnedBudget::Missing,
+        "absent" | "null" | "bool:false" | "bool:true" => OwnedBudget::Missing,
         "array" | "bad-usage" | "bad-reset" => OwnedBudget::Unreadable,
         "payg-absent" => OwnedBudget::Readable {
             usage: Some(12.5),
@@ -215,7 +215,20 @@ fn parse_budget(spec: &str) -> OwnedBudget {
             reset: None,
             payg: OwnedPayg::Null,
         },
+        "payg-obj" => OwnedBudget::Readable {
+            usage: Some(12.5),
+            reset: None,
+            payg: OwnedPayg::OtherJson("{}".to_owned()),
+        },
+        "payg-arr" => OwnedBudget::Readable {
+            usage: Some(12.5),
+            reset: None,
+            payg: OwnedPayg::OtherJson("[]".to_owned()),
+        },
         _ => {
+            if spec.starts_with("str:") {
+                return OwnedBudget::Missing;
+            }
             if let Some(raw) = spec.strip_prefix("payg-str:") {
                 return OwnedBudget::Readable {
                     usage: Some(12.5),
