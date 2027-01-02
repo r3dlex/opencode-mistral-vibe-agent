@@ -49,7 +49,7 @@ jobs:
           # workflows — runs the gate.
           changed="$(git diff --name-only "$BASE_SHA...HEAD")"
           rust_changed=false
-          if printf '%s\n' "$changed" | grep -Eq '^(rust/|\.github/workflows/ci\.yml$|\.github/workflows/rust-core-check\.sh$|test/fixtures/redaction-vectors\.tsv$|test/redact-golden\.test\.ts$|test/budget-golden\.test\.ts$|test/fixtures/budget-vectors\.tsv$)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(rust/|\.github/workflows/ci\.yml$|\.github/workflows/rust-core-check\.sh$|test/fixtures/redaction-vectors\.tsv$|test/redact-golden\.test\.ts$|test/budget-golden\.test\.ts$|test/fixtures/budget-vectors\.tsv$|test/fixtures/allowance-vectors\.tsv$|test/allowance-golden\.test\.ts$)'; then
             rust_changed=true
           fi
           echo "rust_changed=$rust_changed" >> "$GITHUB_OUTPUT"
@@ -135,7 +135,7 @@ jobs:
 
           changed="$(git diff --name-only "$BASE_SHA...HEAD")"
           rust_changed=false
-          if printf '%s\n' "$changed" | grep -Eq '^(rust/|\.github/workflows/ci\.yml$|\.github/workflows/rust-core-check\.sh$|test/fixtures/redaction-vectors\.tsv$|test/redact-golden\.test\.ts$|test/budget-golden\.test\.ts$|test/fixtures/budget-vectors\.tsv$)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(rust/|\.github/workflows/ci\.yml$|\.github/workflows/rust-core-check\.sh$|test/fixtures/redaction-vectors\.tsv$|test/redact-golden\.test\.ts$|test/budget-golden\.test\.ts$|test/fixtures/budget-vectors\.tsv$|test/fixtures/allowance-vectors\.tsv$|test/allowance-golden\.test\.ts$)'; then
             rust_changed=true
           fi
           echo "rust_changed=$rust_changed" >> "$GITHUB_OUTPUT"
