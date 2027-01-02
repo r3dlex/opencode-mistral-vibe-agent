@@ -400,15 +400,17 @@ describe("an exhausted allowance with the top-up off", () => {
 })
 
 describe("allowPayg: false", () => {
-  const spent = { account: account(100.4, false, RESET) }
+  const spent = { account: account(100.4, false, FUTURE_RESET) }
 
   test("a spent allowance is refused before the prompt, naming the setting and the reset day", async () => {
     const h = harness({ ...spent, turns: [[{ text: "must not run" }]] }, { allowPayg: false })
     const result = await h.settle({ prompt: userPrompt("go") })
     expect(result.error).toBeInstanceOf(Refused)
-    expect(refusalText(result)).toBe(GUARD(RESET_DAY))
+    expect(refusalText(result)).toBe(GUARD(FUTURE_DAY))
     expect(h.prompts()).toHaveLength(0)
-    expect(h.notified).toEqual([refusal(GUARD(RESET_DAY))])
+    expect(h.notified).toEqual([refusal(GUARD(FUTURE_DAY))])
+    // A reset day still ahead means no reset re-read: the gate refuses on its own reading.
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(1)
     await h.dispose()
   })
 
@@ -422,12 +424,14 @@ describe("allowPayg: false", () => {
 
   test("a reading under 100% is admitted", async () => {
     const h = harness(
-      { account: account(99.9, false, RESET), turns: [[{ text: "the last of it" }]] },
+      { account: account(99.9, false, FUTURE_RESET), turns: [[{ text: "the last of it" }]] },
       { allowPayg: false },
     )
     const result = await h.settle({ prompt: userPrompt("go") })
     expect(result.error).toBeUndefined()
     expect(h.prompts()).toHaveLength(1)
+    // A reset day still ahead means no reset re-read: two pre-send gate reads and the post-turn follow read.
+    expect(h.entries("recv").filter((entry) => entry.method === "_account/read")).toHaveLength(3)
     await h.dispose()
   })
 
